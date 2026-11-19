@@ -1,0 +1,44 @@
+# 네트워크 확인 도구(데디 서버 + 클라 둘)
+
+이 프로젝트는 데디 서버 기준이다(Menu.md). 네트워크로만 생기는 문제(복제, 이동 예측, 서버 검증, 되감기 판정)는 실제 프로세스 셋을 띄워 확인한다.
+
+- 서버 1: `UnrealEditor.exe -server`(데디, 로컬 플레이어 없음). 무기 주기·자리 옮기기 같은 서버 권한 일과 서버 쪽 측정을 한다.
+- 클라 A, 클라 B: `-game`으로 맵 없이 켜서(메인 메뉴) 테스트가 직접 127.0.0.1로 참가하고 이름을 `NetA`/`NetB`로 바꾼다. 서버와 상대 클라는 이 이름으로 누가 누구인지 안다.
+- 리슨 서버는 쓰지 않는다. 리슨 호스트는 서버이면서 플레이어라 서버 위치를 그대로 쓰고 이동 예측을 하지 않아서, 데디에서만 생기는 문제를 놓친다.
+
+## 실행
+
+에디터를 끈 상태로 빌드한 뒤(실행 파일이 DLL을 잡는다):
+
+```
+Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
+```
+
+| 도구 | 서버 맵 URL |
+|---|---|
+| `MatchNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=3?SelectTime=8?BuyTime=6?RoundTime=40?RoundEndTime=4` |
+| `TagNet` | `/Game/Maps/ThridPersonExampleMap?game=DM` |
+| `ThirdPersonAimNet` | `/Game/Maps/ThridPersonExampleMap?game=DM` |
+| `DediNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=30` |
+
+- 스크립트는 서버가 포트를 열면 A를, A가 서버에 들어가면 B를 띄운다(로그를 보고 기다린다). 셋이 끝나면 각자의 결과와 도구 로그 줄을 보여 주고, 셋 다 통과하면 종료 코드 0.
+- 한 번에 2~3분 걸린다. 창 둘이 뜬다(가상 그림자·Lumen은 끔).
+- 로그: `Saved/Logs/<도구>Server.log`, `<도구>ClientA.log`, `<도구>ClientB.log`.
+- 이 PC에 다른 서버가 7777을 쓰고 있으면 서버가 바로 꺼진다. 띄워 둔 서버·게임 창을 먼저 닫는다.
+- Git Bash 기준이다. 에디터 경로가 다르면 `UE_EDITOR=.../UnrealEditor.exe`.
+
+## 도구
+
+| 도구 | 서버 | A | B |
+|---|---|---|---|
+| `MatchNet`(Match.md) | 1라운드 구매 단계에 둘에게 밴달, 교전 시작에 B를 A 앞 1.3m로. 2라운드에 스파이크 가진 사람을 지점 A로, 설치되면 설치 보너스 +300 확인, 수비자를 스파이크 옆으로 | 1라운드: 앞 베기를 맞으면(체력 50) 돌아선다. 패배 보상. 2라운드: 공격이면 실제 4 키로 설치, 수비면 해체 | 요원 선택·확정, 실드 구매·되팔기 반응 시간(0.25초 안). 1라운드: 실제 3 키로 칼, 앞 베기 → 등 뒤 찌르기로 A 처치(킬피드 Knife), 승리 보상. 2라운드: 위와 같음 |
+| `TagNet`(Weapons.md 피격 감속) | 가장 긴 빈 길을 골라 B를 A 앞 4m로. B가 맞을 때마다 서버 쪽 B 속도(감속을 무시한 B도 서버에서는 느려짐) | B가 다 달리는 속도가 되면 몸을 한 발씩, 두 번 쏜다(내 화면의 B를 겨눔, 서버가 되감아 판정) | 1회차: 27%까지 느려졌다 회복, 보정 0번. 2회차: 감속 무시 → 서버가 보정. 3회차: `ValorTagMe 0.8`로 2초, 여러 번 감속, 보정 0번 |
+| `ThirdPersonAimNet`(WeaponAttachment.md) | 둘에게 밴달, B를 A 앞 3m로 | 서로 머리를 겨누고 상대 총(시뮬레이티드 프록시)이 내 눈을 향하는지 잰다(`TPNET`, `Saved/ThirdPersonAimNet/ClientA.png`) | 같은 측정 뒤 A에게 두 발(몸통, 머리 윗부분): 예측 탄착·서버 명중 확인·부위 |
+| `DediNet`(Menu.md) | 대기실 1/2 → 2/2 카운트다운 → 시작, 받은 이름, A에게만 보내기를 멈춤(죽은 서버 흉내), 정상 종료 | 연결 경고 → 20초 뒤 `TIMED OUT`으로 메뉴 | 나갔다 다시 참가, 정상 종료 시 바로 `LOST`로 메뉴 |
+
+## 새 도구 만들기
+
+- `Source/Valor/Tests/ValorNetToolCommon.h`: 역할(`ERole::Server/ClientA/ClientB`), 이름으로 PlayerState·캐릭터 찾기, 클라 참가·이름 바꾸기(`FClientJoin`).
+- 테스트 이름은 `Valor.Tools.<도구>.Server`(`EAutomationTestFlags::ServerContext`), `.ClientA`, `.ClientB`(`ClientContext`)로 짓는다. 스크립트가 이 이름으로 실행한다.
+- 서버 권한이 필요한 일(무기 주기, 순간이동)은 서버 역할에서 하고, 키 입력·조준은 클라 역할에서 한다.
+- 서버가 상대를 시간 초과로 내보내는 등 엔진이 오류 로그를 남기는 것이 기다리는 결과라면 `AddExpectedError`로 적는다(DediNet 참고).

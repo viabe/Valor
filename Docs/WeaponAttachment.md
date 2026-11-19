@@ -202,16 +202,15 @@ UnrealEditor.exe Valor.uproject /Game/Maps/ThridPersonExampleMap -game -windowed
 
 Git Bash에서는 `MSYS_NO_PATHCONV=1`을 앞에 붙인다. 그러지 않으면 `/Game/...` 경로가 Windows 경로로 바뀌어 기본 맵으로 떨어진다.
 
-3인칭 조준 정렬은 복제를 거쳐야 실제와 같다. 단독 실행의 더미는 복제 피치·부착 복제·서버 카메라 캐시를 거치지 않는다. 그래서 리슨 서버 + 클라이언트 두 프로세스로 따로 잰다(호스트를 먼저 띄운다).
+3인칭 조준 정렬은 복제를 거쳐야 실제와 같다. 단독 실행의 더미는 복제 피치·부착 복제·서버 카메라 캐시를 거치지 않는다. 그래서 데디 서버 + 클라 둘, 프로세스 셋으로 따로 잰다(NetTools.md).
 
 ```
-UnrealEditor.exe Valor.uproject /Game/Maps/ThridPersonExampleMap?listen -game -windowed -ResX=960 -ResY=540 -ExecCmds="Automation RunTests Valor.Tools.ThirdPersonAimNet.Host; Quit"
-UnrealEditor.exe Valor.uproject 127.0.0.1 -game -windowed -ResX=960 -ResY=540 -ExecCmds="Automation RunTests Valor.Tools.ThirdPersonAimNet.Client; Quit"
+Scripts/RunDediTool.sh ThirdPersonAimNet "/Game/Maps/ThridPersonExampleMap?game=DM"
 ```
 
-- 호스트가 두 캐릭터에 밴달을 주고 클라 캐릭터를 3m 앞에 세운다. 양쪽은 매 프레임 상대의 보이는 머리를 겨눈다(플레이 테스트와 같게).
-- 각 프로세스는 상대 총을 잰다: 총구와 내 카메라 사이 각도, 총구 선이 내 카메라를 비켜 가는 거리, 총의 기울기. 로그의 `TPNET` 줄과 `Saved/ThirdPersonAimNet/Host.png`, `Client.png`를 본다.
-- 끝으로 클라가 호스트에 두 발 쏜다. 몸통 중심(몸 판정 기대), 그다음 보이는 머리 윗부분(머리 판정 기대, 처치)이다. 예측 탄착이 캐릭터에 맞았는지, 서버 명중 확인(히트마커)이 왔는지, 서버가 정한 부위가 기대와 같은지 본다(`TPNET Client fire body`, `head-top`).
+- 서버가 두 캐릭터에 밴달을 주고 B를 A 3m 앞에 세운다. A·B는 매 프레임 상대의 보이는 머리를 겨눈다(플레이 테스트와 같게).
+- A·B는 각자 상대 총(둘 다 시뮬레이티드 프록시)을 잰다: 총구와 내 카메라 사이 각도, 총구 선이 내 카메라를 비켜 가는 거리, 총의 기울기. 로그의 `TPNET` 줄과 `Saved/ThirdPersonAimNet/ClientA.png`, `ClientB.png`를 본다.
+- 끝으로 B가 A에 두 발 쏜다. 몸통 중심(몸 판정 기대), 그다음 보이는 머리 윗부분(머리 판정 기대, 처치)이다. 예측 탄착이 캐릭터에 맞았는지, 서버 명중 확인(히트마커)이 왔는지, 서버가 정한 부위가 기대와 같은지 본다(`TPNET ClientB fire body`, `head-top`).
 
 권장 순서: **A → C-1 → C-2 (B는 C-2에서 같이)**
 - A는 버그 수정 수준이고, 1인칭이든 3인칭이든 필요하다.

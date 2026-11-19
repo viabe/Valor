@@ -24,11 +24,7 @@
 //    → 시간 초과(20초) 뒤 "TIMED OUT"과 함께 메뉴.
 //  클라 B(이름 DediB): 나중에 참가 → 카운트다운 중 → 시작되면 나가기(오류 없음) → 다시 참가 → 서버가 정상 종료하면 바로 "연결 끊김"과 함께 메뉴.
 //  끝나면 이름·주소를 처음대로 되돌린다. 로그는 DEDINET으로 시작한다. 캡처: Saved/DediNet.
-// 실행(scratchpad run_dedinet.sh): 서버 → 20초 뒤 A → 15초 뒤 B.
-//   UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5" -server
-//     -ExecCmds="Automation RunTests Valor.Tools.DediNet.Server; Quit"
-//   UnrealEditor.exe Valor.uproject -game -ExecCmds="Automation RunTests Valor.Tools.DediNet.ClientA; Quit"
-//   UnrealEditor.exe Valor.uproject -game -ExecCmds="Automation RunTests Valor.Tools.DediNet.ClientB; Quit"
+// 실행(Docs/NetTools.md): Scripts/RunDediTool.sh DediNet "/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=30"
 // =====================================================================================================
 
 namespace ValorDediNetTool

@@ -99,10 +99,9 @@
 |---|---|
 | `Valor.Session.Rules` | 서버 URL, 로컬 서버 명령줄(에디터·패키지), 이름 거르기, 주소 검사(포트, IPv4 0~255, IPv6 거부), 같은 이름 번호, 키 → 글자 |
 | `Valor.Tools.MenuFlow` | 맵 없이 켜서 메뉴. 실제 키로 이름 입력(Shift·`_`·공백 거름)·저장, 잘못된 포트 문구, 아무도 없는 포트 접속 중 → 취소, 설정 창 열고 Esc로 닫기, 7777을 도구가 먼저 잡은 채 START LOCAL SERVER → `PORT 7777 IS IN USE`(띄우지도 붙지도 않음), START LOCAL SERVER → 데디 서버 프로세스에 붙음(대기실 최소 1명, 내 이름) → 카운트다운 뒤 저절로 시작 → F10 → LEAVE MATCH 두 번 → 메뉴(오류 없음) → STOP LOCAL SERVER로 프로세스 종료. 캡처 `Saved/MenuFlow` |
-| `Valor.Tools.DediNet.Server/ClientA/ClientB` | 데디 서버 + 클라 둘(메뉴에서 127.0.0.1로 참가). 1/2명이면 시간 없이 대기 → 2명이면 카운트다운 → 시작, 서버가 받은 이름, B 나가기(오류 없음) → 경기 중 다시 참가 → 서버가 A에게만 보내기를 멈춤(갑자기 죽은 서버 흉내) → A: 2초부터 연결 경고, 20초 뒤 `CONNECTION TIMED OUT`으로 메뉴(서버도 A를 시간 초과로 내보냄) → 서버 정상 종료(접속 닫기) → B: 바로 `CONNECTION TO THE SERVER WAS LOST`로 메뉴. 캡처 `Saved/DediNet`. 실행 스크립트: 서버 → 25초 뒤 A → 20초 뒤 B |
+| `Valor.Tools.DediNet.Server/ClientA/ClientB` | 데디 서버 + 클라 둘(메뉴에서 127.0.0.1로 참가). 1/2명이면 시간 없이 대기 → 2명이면 카운트다운 → 시작, 서버가 받은 이름, B 나가기(오류 없음) → 경기 중 다시 참가 → 서버가 A에게만 보내기를 멈춤(갑자기 죽은 서버 흉내) → A: 2초부터 연결 경고, 20초 뒤 `CONNECTION TIMED OUT`으로 메뉴(서버도 A를 시간 초과로 내보냄) → 서버 정상 종료(접속 닫기) → B: 바로 `CONNECTION TO THE SERVER WAS LOST`로 메뉴. 캡처 `Saved/DediNet`. 실행: `Scripts/RunDediTool.sh DediNet ...`(NetTools.md) |
 
 ## 7. 나중에
 
-- 게임플레이 네트워크 도구(MatchNet·TagNet·AimNet)는 아직 리슨 서버 + 클라로 돈다. 데디 서버 + 클라 둘로 옮겨야 한다.
 - 디자인: 메뉴·대기실을 UMG로(지금은 캔버스, 영어 기본 폰트).
 - 서버 목록(같은 망 찾기), 초대·친구, NAT 통과(Steam 등 온라인 서브시스템), 대기실 팀 바꾸기, 맵 고르기.

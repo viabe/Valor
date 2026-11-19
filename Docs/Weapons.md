@@ -56,7 +56,7 @@
 - 네트워크(`Components/ValorTaggingTypes.h`): 서버가 맞은 순간 감속 상태(세기, 순번)를 본인에게만 복제한다. 클라는 새 순번을 처음 본 이동에서 감속을 시작하고 그 이동에 순번을 실어 보낸다. 서버도 그 이동의 클라 이동 시각으로 같은 계산을 시작하므로 정상 클라는 핑과 무관하게 위치 보정이 없다. 0.5초 안에 받았다고 하지 않으면 서버가 강제로 시작한다(감속 무시 조작은 늦출 뿐 피하지 못한다).
 - 리슨 호스트 자신과 봇은 서버 시간으로 바로 느려진다.
 - PIE에서 혼자 확인: 플레이 설정을 플레이어 1명 + 넷 모드 "Play As Client"로 두면 창 하나가 실제 네트워크 클라다. 콘솔에 `ValorTagMe`를 치면 서버가 1.5초마다 내 캐릭터에 감속을 건다(피해 없음, `ValorTagMe 1 25` = 1초마다 25%, `ValorTagMe off` = 끔). 달리면서 크로스헤어 아래 `SLOWED 27%`와 `CORRECTIONS` 숫자를 본다. 감속될 때 숫자가 늘지 않으면 서버와 예측이 맞는 것이다(`Valor.HUD.TagDebug 0`으로 표시 끔). 핑을 넣어 보려면 에디터 환경설정 → Level Editor → Play → Multiplayer Options → Network Emulation.
-- 확인: 단위 테스트 `Valor.Movement.Tagging`, 도구 `Valor.Tools.TagNet.Host/Client`(데스매치, 정상 클라: 27%까지 느려졌다 회복 + 보정 0번 / 감속 무시: 서버가 잘라 느려짐 + 보정 / ValorTagMe 0.8로 2초 달리기: 여러 번 감속 + 보정 0번). 서버 검증 로그는 `-LogCmds="LogValorMovement Verbose"`.
+- 확인: 단위 테스트 `Valor.Movement.Tagging`, 도구 `Valor.Tools.TagNet.Server/ClientA/ClientB`(데디 서버 + 클라 둘, 데스매치, NetTools.md. A가 B를 쏜다. B 정상: 27%까지 느려졌다 회복 + 보정 0번 / 감속 무시: 서버가 잘라 느려짐 + 보정 / ValorTagMe 0.8로 2초 달리기: 여러 번 감속 + 보정 0번). 서버 검증 로그는 `-LogCmds="LogValorMovement Verbose"`.
 
 공통으로 아직 없는 것:
 - 소음기 효과(`bSilenced`)

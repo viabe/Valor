@@ -2,43 +2,32 @@
 #include "Components/ValorCombatComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Player/ValorPlayerController.h"
+#include "Tests/ValorNetToolCommon.h"
 #include "ValorCharacter.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 // =====================================================================================================
-// 개발 도구: 피격 감속(태깅) 네트워크 확인(리슨 서버 + 클라이언트 두 프로세스, 데스매치)
+// 개발 도구: 피격 감속(태깅) 네트워크 확인(데디 서버 + 클라 A·B, 데스매치)
 // 감속은 서버가 정하고 소유 클라가 이동 예측에 넣는다. 둘이 어긋나면 클라가 뒤로 끌려간다(위치 보정). 이 도구는 그것을 직접 센다.
-//  1회차(정상): 호스트가 클라를 자기 앞 4m에 세우고, 클라는 호스트 반대쪽으로 달린다. 다 달리는 속도가 되면 호스트가 몸을 한 발 쏜다.
-//     클라: 감속 상태가 복제된 뒤 속도가 27.5% 근처까지 떨어졌다가 회복하는지, 그동안 위치 보정이 0번인지.
-//  2회차(조작 흉내): 클라가 Valor.Debug.IgnoreTagPrediction 1로 감속을 무시하고 호스트 쪽으로 달린다. 호스트가 다시 쏜다.
-//     호스트(서버): 클라 주장을 잘라 서버 쪽 속도가 느려지는지. 클라: 보정을 받는지.
-//  3회차(개발 명령): 클라가 ValorTagMe 0.8(0.8초마다 서버가 나에게 감속)을 켜고 2초 달린다. 감속이 여러 번 걸리고 보정이 0번인지.
-// 맵: 호스트 자리에서 8방향 중 가장 긴 빈 길(가슴 높이)을 고른다. 로그는 TAGNET으로 시작한다.
-// 실행(호스트 먼저, 약 25초 뒤 클라):
-//   UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?listen?game=DM" -game -ExecCmds="Automation RunTests Valor.Tools.TagNet.Host; Quit"
-//   UnrealEditor.exe Valor.uproject 127.0.0.1 -game -ExecCmds="Automation RunTests Valor.Tools.TagNet.Client; Quit"
+//  서버: A 자리에서 8방향 중 가장 긴 빈 길(가슴 높이)을 골라 B를 그 방향 4m에 세운다. B가 맞을 때마다 서버 쪽 B 속도를 잰다.
+//  1회차(정상): B는 A 반대쪽으로 달린다. B가 다 달리는 속도가 되면 A가 몸을 한 발 쏜다.
+//     B: 감속 상태가 복제된 뒤 속도가 27.5% 근처까지 떨어졌다가 회복하는지, 그동안 위치 보정이 0번인지.
+//  2회차(조작 흉내): B가 Valor.Debug.IgnoreTagPrediction 1로 감속을 무시하고 A 쪽으로 달린다. A가 다시 쏜다.
+//     서버: B 주장을 잘라 서버 쪽 속도가 느려지는지. B: 보정을 받는지.
+//  3회차(개발 명령): B가 ValorTagMe 0.8(0.8초마다 서버가 나에게 감속)을 켜고 2초 달린다. 감속이 여러 번 걸리고 보정이 0번인지.
+// A는 클라라서 쏠 때 자기 화면의 B(보간된 위치)를 겨누고, 서버가 되감아 판정한다(리슨 호스트는 서버 위치를 그대로 썼다).
+// 로그는 TAGNET으로 시작한다. 실행: Scripts/RunDediTool.sh TagNet "/Game/Maps/ThridPersonExampleMap?game=DM"
 // =====================================================================================================
 
 namespace ValorTagNetTool
 {
-	UWorld* FindGameWorld()
-	{
-		for (const FWorldContext& WorldContext : GEngine->GetWorldContexts())
-		{
-			if (WorldContext.WorldType == EWorldType::Game && WorldContext.World())
-			{
-				return WorldContext.World();
-			}
-		}
-		return nullptr;
-	}
+	using namespace ValorNetTool;
 
 	float GetFullRunSpeed(const AValorCharacter& Character)
 	{
@@ -50,9 +39,9 @@ namespace ValorTagNetTool
 	class FValorTagNetCommand : public IAutomationLatentCommand
 	{
 	public:
-		FValorTagNetCommand(FAutomationTestBase* InTest, bool bInHost)
+		FValorTagNetCommand(FAutomationTestBase* InTest, ERole InRole)
 			: Test(InTest)
-			, bHost(bInHost)
+			, Role(InRole)
 		{
 		}
 
@@ -63,63 +52,69 @@ namespace ValorTagNetTool
 			{
 				StartTime = Now;
 			}
-			if (Now - StartTime > 150.0)
+			if (Now - StartTime > 180.0)
 			{
-				Test->AddError(FString::Printf(TEXT("TAGNET %s 150초 안에 끝나지 않았습니다(단계 %d)."), bHost ? TEXT("Host") : TEXT("Client"), Step));
+				Test->AddError(FString::Printf(TEXT("TAGNET %s 180초 안에 끝나지 않았습니다(단계 %d)."), RoleName(Role), Step));
 				SetIgnorePrediction(false);
 				return true;
 			}
-
-			// 호스트는 두 번 다 잰 뒤 클라가 결과를 남기고 나갈 시간만 주고 끝낸다(클라가 나가면 아래 상대 찾기에서 멈추므로 먼저 본다).
-			if (bHost && Step >= 5)
-			{
-				return Now - ReportTime > 8.0;
-			}
-
-			UWorld* World = FindGameWorld();
-			APlayerController* Controller = World ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
-			AValorCharacter* Me = Controller ? Cast<AValorCharacter>(Controller->GetPawn()) : nullptr;
-			AValorCharacter* Other = nullptr;
-			if (World)
-			{
-				for (TActorIterator<AValorCharacter> It(World); It; ++It)
-				{
-					if (*It != Me && It->IsAlive())
-					{
-						Other = *It;
-					}
-				}
-			}
-			if (!Me || !Other || !Me->IsAlive())
-			{
-				return false;
-			}
-
-			return bHost ? UpdateHost(Now, *World, *Controller, *Me, *Other) : UpdateClient(Now, *Controller, *Me, *Other);
-		}
-
-	private:
-		// ===== 호스트(서버) =====
-		bool UpdateHost(double Now, UWorld& World, APlayerController& Controller, AValorCharacter& Me, AValorCharacter& Other)
-		{
 			if (Now < WaitUntil)
 			{
 				return false;
 			}
-			const float OtherSpeed = Other.GetVelocity().Size2D();
-			const float OtherFullSpeed = GetFullRunSpeed(Other);
 
+			UWorld* World = FindGameWorld();
+			if (!World)
+			{
+				return false;
+			}
+			if (Role != ERole::Server && !Join.Update(*World, Role))
+			{
+				return false;
+			}
+
+			AValorCharacter* A = FindCharacter(*World, NameA());
+			AValorCharacter* B = FindCharacter(*World, NameB());
+
+			// 서버·A는 측정이 끝나면 B가 3회차까지 마치고 나갈 때까지 기다린다(B가 나가면 끝).
+			if (Role != ERole::ClientB && bDone)
+			{
+				return !FindPlayerState(*World, NameB()) || Now - DoneTime > 30.0;
+			}
+			if (!A || !B || !A->IsAlive() || !B->IsAlive())
+			{
+				return false;
+			}
+
+			switch (Role)
+			{
+			case ERole::Server:
+				return UpdateServer(Now, *World, *A, *B);
+			case ERole::ClientA:
+				return UpdateShooter(Now, *World, *A, *B);
+			default:
+				return UpdateRunner(Now, *World, *B, *A);
+			}
+		}
+
+	private:
+		// ===== 서버: 길 고르기, 서버 쪽 속도 측정 =====
+		bool UpdateServer(double Now, UWorld& World, AValorCharacter& A, AValorCharacter& B)
+		{
+			const float Speed = B.GetVelocity().Size2D();
+			const float FullSpeed = GetFullRunSpeed(B);
 			switch (Step)
 			{
 			case 0:
 			{
-				// 가장 긴 빈 길을 골라 클라를 그 방향 4m에 세운다.
+				// 가장 긴 빈 길을 골라 B를 그 방향 4m에 세운다.
 				FVector Eye;
 				FRotator Unused;
-				Me.GetActorEyesViewPoint(Eye, Unused);
-				FCollisionQueryParams Params(SCENE_QUERY_STAT(ValorTagNetLane), false, &Me);
-				Params.AddIgnoredActor(&Other);
+				A.GetActorEyesViewPoint(Eye, Unused);
+				FCollisionQueryParams Params(SCENE_QUERY_STAT(ValorTagNetLane), false, &A);
+				Params.AddIgnoredActor(&B);
 				float BestLength = -1.0f;
+				FVector LaneDirection = FVector::ForwardVector;
 				for (int32 Index = 0; Index < 8; ++Index)
 				{
 					const FVector Direction = FRotator(0.0f, Index * 45.0f, 0.0f).Vector();
@@ -131,69 +126,112 @@ namespace ValorTagNetTool
 						LaneDirection = Direction;
 					}
 				}
-				Other.TeleportTo(Me.GetActorLocation() + (LaneDirection * 400.0f), LaneDirection.Rotation());
-				Controller.SetControlRotation(LaneDirection.Rotation());
-				Test->AddInfo(FString::Printf(TEXT("TAGNET Host lane: length=%.0fcm"), BestLength));
+				B.TeleportTo(A.GetActorLocation() + (LaneDirection * 400.0f), LaneDirection.Rotation());
+				Test->AddInfo(FString::Printf(TEXT("TAGNET Server lane: length=%.0fcm"), BestLength));
+				TagStartSeen = B.GetTagState().StartServerTime;
 				Step = 1;
 				return false;
 			}
 
 			case 1:
 			case 3:
-				// 클라가 다 달리는 속도로 0.25초 달리면 쏜다(1회차: 멀어짐, 2회차: 다가옴).
-				FastSince = (OtherFullSpeed > 0.0f && OtherSpeed > OtherFullSpeed * 0.85f) ? (FastSince < 0.0 ? Now : FastSince) : -1.0;
-				if (FastSince >= 0.0 && Now - FastSince >= 0.25)
+				// 서버에서 감속이 새로 걸리면(A의 탄이 서버 판정으로 맞음) 0.8초 동안 서버 쪽 B 속도를 본다.
+				if (B.GetTagState().StartServerTime == TagStartSeen)
 				{
-					FVector Eye;
-					FRotator Unused;
-					Me.GetActorEyesViewPoint(Eye, Unused);
-					Controller.SetControlRotation(((Other.GetActorLocation() + FVector(0.0f, 0.0f, 25.0f)) - Eye).Rotation());
-					Me.HandleFireInputPressed();
-					Me.HandleFireInputReleased();
-					ShotTime = Now;
-					SpeedBeforeShot = OtherSpeed;
-					MinSpeedAfterShot = OtherSpeed;
-					Step += 1;
+					return false;
 				}
+				TagStartSeen = B.GetTagState().StartServerTime;
+				TagTime = Now;
+				SpeedBeforeTag = Speed;
+				MinSpeedAfterTag = Speed;
+				Step += 1;
 				return false;
 
 			case 2:
 			case 4:
 			{
-				MinSpeedAfterShot = FMath::Min(MinSpeedAfterShot, OtherSpeed);
-				if (Now - ShotTime < 0.8)
+				MinSpeedAfterTag = FMath::Min(MinSpeedAfterTag, Speed);
+				if (Now - TagTime < 0.8)
 				{
 					return false;
 				}
 				const bool bCheatRun = Step == 4;
-				Test->AddInfo(FString::Printf(TEXT("TAGNET Host run%d (server view): speedBefore=%.0f minAfterShot=%.0f (%.0f%% of full %.0f) speedNow=%.0f"),
-					bCheatRun ? 2 : 1, SpeedBeforeShot, MinSpeedAfterShot, OtherFullSpeed > 0.0f ? 100.0f * MinSpeedAfterShot / OtherFullSpeed : -1.0f, OtherFullSpeed, OtherSpeed));
-				Expect(MinSpeedAfterShot < OtherFullSpeed * 0.5f, bCheatRun ? TEXT("감속을 무시한 클라도 서버에서는 느려짐(검증)") : TEXT("맞은 클라가 서버에서 느려짐"));
+				Test->AddInfo(FString::Printf(TEXT("TAGNET Server run%d (server view): speedBefore=%.0f minAfterTag=%.0f (%.0f%% of full %.0f) speedNow=%.0f"),
+					bCheatRun ? 2 : 1, SpeedBeforeTag, MinSpeedAfterTag, FullSpeed > 0.0f ? 100.0f * MinSpeedAfterTag / FullSpeed : -1.0f, FullSpeed, Speed));
+				Expect(MinSpeedAfterTag < FullSpeed * 0.5f, bCheatRun ? TEXT("감속을 무시한 클라도 서버에서는 느려짐(검증)") : TEXT("맞은 클라가 서버에서 느려짐"));
 				if (bCheatRun)
 				{
-					ReportTime = Now;
-					Step = 5;
+					bDone = true;
+					DoneTime = Now;
+				}
+				Step = bCheatRun ? 5 : 3;
+				return false;
+			}
+
+			default:
+				return false;
+			}
+		}
+
+		// ===== A: B가 다 달리는 속도가 되면 몸을 한 발 쏜다(두 번) =====
+		bool UpdateShooter(double Now, UWorld& World, AValorCharacter& Me, AValorCharacter& Target)
+		{
+			APlayerController* Controller = GEngine->GetFirstLocalPlayerController(&World);
+			const float TargetSpeed = Target.GetVelocity().Size2D();
+			const float TargetFullSpeed = GetFullRunSpeed(Target);
+			switch (Step)
+			{
+			case 0:
+				// 서버가 B를 내 앞 4m 길 위로 옮길 때까지.
+				if (FVector::Dist2D(Me.GetActorLocation(), Target.GetActorLocation()) > 450.0f)
+				{
+					return false;
+				}
+				Step = 1;
+				return false;
+
+			case 1:
+			{
+				// 내 화면에서 B가 다 달리는 속도로 0.25초 달리면 쏜다(1회차: 멀어짐, 2회차: 다가옴).
+				FastSince = (TargetFullSpeed > 0.0f && TargetSpeed > TargetFullSpeed * 0.85f) ? (FastSince < 0.0 ? Now : FastSince) : -1.0;
+				FVector Eye;
+				FRotator Unused;
+				Me.GetActorEyesViewPoint(Eye, Unused);
+				Controller->SetControlRotation(((Target.GetActorLocation() + FVector(0.0f, 0.0f, 25.0f)) - Eye).Rotation());
+				if (FastSince < 0.0 || Now - FastSince < 0.25)
+				{
+					return false;
+				}
+				Me.HandleFireInputPressed();
+				Me.HandleFireInputReleased();
+				++ShotsFired;
+				Test->AddInfo(FString::Printf(TEXT("TAGNET ClientA shot %d: targetSpeed=%.0f (my view)"), ShotsFired, TargetSpeed));
+				FastSince = -1.0;
+				if (ShotsFired >= 2)
+				{
+					bDone = true;
+					DoneTime = Now;
+					Step = 2;
 				}
 				else
 				{
-					Step = 3;
-					FastSince = -1.0;
-					// 클라가 멈췄다가 다시 달리기 시작할 때까지 기다린다(빠른 속도 0.25초 조건이 1회차 끝과 섞이지 않게 잠깐 쉰다).
-					WaitUntil = Now + 1.0;
+					// B가 감속을 다 재고 멈췄다가 다시 달리기 시작할 때까지 쉰다(빠른 속도 조건이 1회차 끝과 섞이지 않게).
+					WaitUntil = Now + 1.8;
 				}
 				return false;
 			}
 
 			default:
-				return true;
+				return false;
 			}
 		}
 
-		// ===== 클라 =====
-		bool UpdateClient(double Now, APlayerController& Controller, AValorCharacter& Me, AValorCharacter& Other)
+		// ===== B: 달리고 감속·보정을 잰다 =====
+		bool UpdateRunner(double Now, UWorld& World, AValorCharacter& Me, AValorCharacter& Other)
 		{
+			APlayerController* Controller = GEngine->GetFirstLocalPlayerController(&World);
 			const UValorCharacterMovementComponent* Movement = Me.GetValorMovement();
-			if (!Movement || Now < WaitUntil)
+			if (!Controller || !Movement)
 			{
 				return false;
 			}
@@ -203,7 +241,7 @@ namespace ValorTagNetTool
 			switch (Step)
 			{
 			case 0:
-				// 호스트가 나를 길 위(호스트 앞 4m)로 옮길 때까지 기다린다.
+				// 서버가 나를 길 위(A 앞 4m)로 옮길 때까지 기다린다.
 				if (FVector::Dist2D(Me.GetActorLocation(), Other.GetActorLocation()) > 450.0f)
 				{
 					return false;
@@ -215,10 +253,10 @@ namespace ValorTagNetTool
 			case 1:
 			case 4:
 			{
-				// 달리기 시작: 1회차는 호스트 반대쪽, 2회차는 호스트 쪽.
+				// 달리기 시작: 1회차는 A 반대쪽, 2회차는 A 쪽.
 				const bool bCheatRun = Step == 4;
 				RunDirection = (Me.GetActorLocation() - Other.GetActorLocation()).GetSafeNormal2D() * (bCheatRun ? -1.0f : 1.0f);
-				Controller.SetControlRotation(RunDirection.Rotation());
+				Controller->SetControlRotation(RunDirection.Rotation());
 				SetIgnorePrediction(bCheatRun);
 				CorrectionsAtStart = Movement->GetClientCorrectionCount();
 				TagStartAtRun = Me.GetTagState().StartServerTime;
@@ -245,14 +283,14 @@ namespace ValorTagNetTool
 					MinSpeedAfterTag = FMath::Min(MinSpeedAfterTag, Speed);
 				}
 
-				const bool bDone = (TagSeenTime >= 0.0 && Now - TagSeenTime >= 0.75) || Now - RunStartTime > 4.0;
-				if (!bDone)
+				const bool bRunDone = (TagSeenTime >= 0.0 && Now - TagSeenTime >= 0.75) || Now - RunStartTime > 4.0;
+				if (!bRunDone)
 				{
 					return false;
 				}
 
 				const int32 Corrections = Movement->GetClientCorrectionCount() - CorrectionsAtStart;
-				Test->AddInfo(FString::Printf(TEXT("TAGNET Client run%d%s: tagSeen=%d speedBefore=%.0f minAfterTag=%.0f (%.0f%% of full %.0f) speedNow=%.0f corrections=%d"),
+				Test->AddInfo(FString::Printf(TEXT("TAGNET ClientB run%d%s: tagSeen=%d speedBefore=%.0f minAfterTag=%.0f (%.0f%% of full %.0f) speedNow=%.0f corrections=%d"),
 					bCheatRun ? 2 : 1, bCheatRun ? TEXT("(ignore tag)") : TEXT(""), TagSeenTime >= 0.0 ? 1 : 0, SpeedBeforeTag,
 					TagSeenTime >= 0.0 ? MinSpeedAfterTag : -1.0f, FullSpeed > 0.0f && TagSeenTime >= 0.0 ? 100.0f * MinSpeedAfterTag / FullSpeed : -1.0f, FullSpeed, Speed, Corrections));
 				Expect(TagSeenTime >= 0.0, TEXT("감속 상태가 클라에 복제됨"));
@@ -280,8 +318,8 @@ namespace ValorTagNetTool
 
 			case 6:
 			{
-				// 3회차: 개발 명령으로 서버가 반복해서 감속을 건다. 호스트 반대쪽으로 2초 달린다.
-				AValorPlayerController* ValorController = Cast<AValorPlayerController>(&Controller);
+				// 3회차: 개발 명령으로 서버가 반복해서 감속을 건다. A 반대쪽으로 2초 달린다.
+				AValorPlayerController* ValorController = Cast<AValorPlayerController>(Controller);
 				Expect(ValorController != nullptr, TEXT("Valor 플레이어 컨트롤러"));
 				if (!ValorController)
 				{
@@ -289,7 +327,7 @@ namespace ValorTagNetTool
 				}
 				ValorController->ValorTagMe(TEXT("0.8"), FString());
 				RunDirection = (Me.GetActorLocation() - Other.GetActorLocation()).GetSafeNormal2D();
-				Controller.SetControlRotation(RunDirection.Rotation());
+				Controller->SetControlRotation(RunDirection.Rotation());
 				CorrectionsAtStart = Movement->GetClientCorrectionCount();
 				LoopSequenceSeen = Me.GetTagState().Sequence;
 				LoopTagsSeen = 0;
@@ -315,18 +353,17 @@ namespace ValorTagNetTool
 				{
 					return false;
 				}
-				if (AValorPlayerController* ValorController = Cast<AValorPlayerController>(&Controller))
+				if (AValorPlayerController* ValorController = Cast<AValorPlayerController>(Controller))
 				{
 					ValorController->ValorTagMe(TEXT("off"), FString());
 				}
 				const int32 Corrections = Movement->GetClientCorrectionCount() - CorrectionsAtStart;
-				Test->AddInfo(FString::Printf(TEXT("TAGNET Client run3(ValorTagMe 0.8): tags=%d minSpeed=%.0f (%.0f%% of full %.0f) corrections=%d"),
+				Test->AddInfo(FString::Printf(TEXT("TAGNET ClientB run3(ValorTagMe 0.8): tags=%d minSpeed=%.0f (%.0f%% of full %.0f) corrections=%d"),
 					LoopTagsSeen, MinSpeedAfterTag, FullSpeed > 0.0f ? 100.0f * MinSpeedAfterTag / FullSpeed : -1.0f, FullSpeed, Corrections));
 				Expect(LoopTagsSeen >= 2, TEXT("ValorTagMe: 2초 동안 감속이 여러 번 걸림"));
 				Expect(MinSpeedAfterTag <= FullSpeed * 0.35f, TEXT("ValorTagMe: 27.5% 근처까지 느려짐"));
 				Expect(Corrections == 0, TEXT("ValorTagMe: 위치 보정 0번"));
-				Step = 8;
-				return false;
+				return true;
 			}
 
 			default:
@@ -346,25 +383,28 @@ namespace ValorTagNetTool
 		{
 			if (!bCondition)
 			{
-				Test->AddError(FString::Printf(TEXT("TAGNET %s 실패: %s"), bHost ? TEXT("Host") : TEXT("Client"), What));
+				Test->AddError(FString::Printf(TEXT("TAGNET %s 실패: %s"), RoleName(Role), What));
 			}
 		}
 
 		FAutomationTestBase* Test = nullptr;
-		bool bHost = false;
+		ERole Role = ERole::Server;
+		FClientJoin Join;
 		int32 Step = 0;
 		double StartTime = -1.0;
 		double WaitUntil = 0.0;
-		double ReportTime = 0.0;
+		bool bDone = false;
+		double DoneTime = 0.0;
 
-		// 호스트.
-		FVector LaneDirection = FVector::ForwardVector;
+		// 서버.
+		float TagStartSeen = 0.0f;
+		double TagTime = 0.0;
+
+		// A.
 		double FastSince = -1.0;
-		double ShotTime = 0.0;
-		float SpeedBeforeShot = 0.0f;
-		float MinSpeedAfterShot = 0.0f;
+		int32 ShotsFired = 0;
 
-		// 클라.
+		// B(서버도 속도 기록에 같이 쓴다).
 		FVector RunDirection = FVector::ForwardVector;
 		int32 CorrectionsAtStart = 0;
 		float TagStartAtRun = 0.0f;
@@ -377,17 +417,24 @@ namespace ValorTagNetTool
 	};
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorTagNetHostTool, "Valor.Tools.TagNet.Host", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
-bool FValorTagNetHostTool::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorTagNetServerTool, "Valor.Tools.TagNet.Server", EAutomationTestFlags::ServerContext | EAutomationTestFlags::ProductFilter)
+bool FValorTagNetServerTool::RunTest(const FString& Parameters)
 {
-	ADD_LATENT_AUTOMATION_COMMAND(ValorTagNetTool::FValorTagNetCommand(this, true));
+	ADD_LATENT_AUTOMATION_COMMAND(ValorTagNetTool::FValorTagNetCommand(this, ValorNetTool::ERole::Server));
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorTagNetClientTool, "Valor.Tools.TagNet.Client", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
-bool FValorTagNetClientTool::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorTagNetClientATool, "Valor.Tools.TagNet.ClientA", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FValorTagNetClientATool::RunTest(const FString& Parameters)
 {
-	ADD_LATENT_AUTOMATION_COMMAND(ValorTagNetTool::FValorTagNetCommand(this, false));
+	ADD_LATENT_AUTOMATION_COMMAND(ValorTagNetTool::FValorTagNetCommand(this, ValorNetTool::ERole::ClientA));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorTagNetClientBTool, "Valor.Tools.TagNet.ClientB", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FValorTagNetClientBTool::RunTest(const FString& Parameters)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(ValorTagNetTool::FValorTagNetCommand(this, ValorNetTool::ERole::ClientB));
 	return true;
 }
 
