@@ -97,6 +97,11 @@ void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Option
 	ReadSeconds(TEXT("MatchEndTime"), MatchEndSeconds);
 	ReadSeconds(TEXT("SpikeTime"), SpikeDetonationSeconds);
 	ReadSeconds(TEXT("SelectTime"), AgentSelectSeconds);
+	ReadSeconds(TEXT("SurrenderVoteTime"), SurrenderVoteSeconds);
+	if (UGameplayStatics::HasOption(Options, TEXT("SurrenderRound")))
+	{
+		SurrenderMinRound = FMath::Max(UGameplayStatics::GetIntOption(Options, TEXT("SurrenderRound"), SurrenderMinRound), 1);
+	}
 
 	// 연습용 봇 설정(?BotMode=Fight?BotSkill=Hard). 모르는 값은 무시한다.
 	ValorBotRules::ParseBehavior(UGameplayStatics::ParseOption(Options, TEXT("BotMode")), BotBehavior);
@@ -214,6 +219,12 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 			(Team == EValorTeam::TeamA ? bTeamAHadPlayers : bTeamBHadPlayers) = true;
 		}
 	}
+
+	// 우리 팀 항복 투표가 진행 중이면 새로 온 사람도 투표한다(필요한 표가 늘고, 새 사람에게 투표 창이 뜬다).
+	if (IsSurrenderVoteActive(Team))
+	{
+		UpdateSurrenderVote(Team);
+	}
 }
 
 bool AValorMatchGameMode::PlayerCanRestart_Implementation(APlayerController* Player)
@@ -250,6 +261,15 @@ void AValorMatchGameMode::Logout(AController* Exiting)
 
 void AValorMatchGameMode::HandlePlayerLeft()
 {
+	// 항복 투표: 나간 사람의 표는 빠지고 필요한 표도 준다(남은 사람이 모두 찬성했으면 통과).
+	for (const EValorTeam Team : {EValorTeam::TeamA, EValorTeam::TeamB})
+	{
+		if (IsSurrenderVoteActive(Team))
+		{
+			UpdateSurrenderVote(Team);
+		}
+	}
+
 	if (IsWaitingInLobby())
 	{
 		UpdateLobbyCountdown();
@@ -450,12 +470,236 @@ void AValorMatchGameMode::UpdateLobbyCountdown()
 }
 
 // ======================================================================================
+// 항복 투표(7-3)
+// ======================================================================================
+
+AValorMatchGameMode::FSurrenderVoteState* AValorMatchGameMode::GetSurrenderVote(EValorTeam Team)
+{
+	return Team == EValorTeam::TeamA ? &SurrenderVoteA : Team == EValorTeam::TeamB ? &SurrenderVoteB : nullptr;
+}
+
+const AValorMatchGameMode::FSurrenderVoteState* AValorMatchGameMode::GetSurrenderVote(EValorTeam Team) const
+{
+	return Team == EValorTeam::TeamA ? &SurrenderVoteA : Team == EValorTeam::TeamB ? &SurrenderVoteB : nullptr;
+}
+
+bool AValorMatchGameMode::IsSurrenderVoteActive(EValorTeam Team) const
+{
+	const FSurrenderVoteState* Vote = GetSurrenderVote(Team);
+	return Vote && Vote->bActive;
+}
+
+int32 AValorMatchGameMode::GetSurrenderUsedPeriod(EValorTeam Team) const
+{
+	const FSurrenderVoteState* Vote = GetSurrenderVote(Team);
+	return Vote ? Vote->UsedPeriod : -1;
+}
+
+void AValorMatchGameMode::GetSurrenderVoters(EValorTeam Team, TArray<AValorPlayerController*>& OutVoters) const
+{
+	OutVoters.Reset();
+	TArray<AController*> Controllers;
+	GetMatchPlayers(Controllers);
+	for (AController* Controller : Controllers)
+	{
+		AValorPlayerController* PlayerController = Cast<AValorPlayerController>(Controller);
+		const APlayerState* PlayerState = PlayerController ? PlayerController->PlayerState : nullptr;
+		if (PlayerState && !PlayerState->IsABot() && ValorTeams::GetTeamOf(PlayerController) == Team)
+		{
+			OutVoters.Add(PlayerController);
+		}
+	}
+}
+
+void AValorMatchGameMode::HandleSurrenderVote(AController* Voter, bool bYes)
+{
+	AValorPlayerController* VoterController = Cast<AValorPlayerController>(Voter);
+	APlayerState* VoterState = VoterController ? VoterController->PlayerState : nullptr;
+	const EValorTeam Team = ValorTeams::GetTeamOf(VoterController);
+	FSurrenderVoteState* Vote = GetSurrenderVote(Team);
+	if (!VoterState || !Vote)
+	{
+		return;
+	}
+
+	if (!Vote->bActive)
+	{
+		// 반대(F6)로는 투표를 시작하지 않는다.
+		if (!bYes)
+		{
+			return;
+		}
+		const EValorSurrenderBlock Block = ValorSurrenderRules::CanStartVote(CurrentPhase, RoundNumber, SurrenderMinRound, Vote->UsedPeriod, false, RoundsPerHalf);
+		if (Block != EValorSurrenderBlock::None)
+		{
+			VoterController->ClientSurrenderNotice(ValorSurrenderRules::GetBlockMessage(Block, SurrenderMinRound));
+			return;
+		}
+
+		Vote->bActive = true;
+		Vote->CallerName = VoterState->GetPlayerName();
+		Vote->UsedPeriod = ValorSurrenderRules::GetVotePeriod(RoundNumber, RoundsPerHalf);
+		Vote->EndTime = GetWorld()->GetTimeSeconds() + SurrenderVoteSeconds;
+		Vote->Votes.Reset();
+		GetWorldTimerManager().SetTimer(Vote->TimerHandle, FTimerDelegate::CreateUObject(this, &AValorMatchGameMode::HandleSurrenderVoteExpired, Team),
+			SurrenderVoteSeconds, false);
+		UE_LOG(LogValorMatch, Log, TEXT("항복 투표 시작: %s (%s, 라운드 %d)"), *Vote->CallerName, Team == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"), RoundNumber);
+	}
+
+	// 한 사람은 한 번만 투표한다(바꿀 수 없다).
+	const bool bAlreadyVoted = Vote->Votes.ContainsByPredicate([VoterState](const TPair<TWeakObjectPtr<APlayerState>, bool>& Entry) { return Entry.Key.Get() == VoterState; });
+	if (!bAlreadyVoted)
+	{
+		Vote->Votes.Emplace(VoterState, bYes);
+		UE_LOG(LogValorMatch, Log, TEXT("  항복 투표: %s %s"), *VoterState->GetPlayerName(), bYes ? TEXT("찬성") : TEXT("반대"));
+	}
+	UpdateSurrenderVote(Team);
+}
+
+void AValorMatchGameMode::HandleSurrenderVoteExpired(EValorTeam Team)
+{
+	UpdateSurrenderVote(Team, true);
+}
+
+void AValorMatchGameMode::UpdateSurrenderVote(EValorTeam Team, bool bTimeExpired)
+{
+	FSurrenderVoteState* Vote = GetSurrenderVote(Team);
+	if (!Vote || !Vote->bActive)
+	{
+		return;
+	}
+
+	// 지금 접속 중인 사람의 표만 센다.
+	TArray<AValorPlayerController*> Voters;
+	GetSurrenderVoters(Team, Voters);
+	int32 YesVotes = 0;
+	int32 NoVotes = 0;
+	for (const AValorPlayerController* Voter : Voters)
+	{
+		for (const TPair<TWeakObjectPtr<APlayerState>, bool>& Entry : Vote->Votes)
+		{
+			if (Entry.Key.Get() == Voter->PlayerState)
+			{
+				(Entry.Value ? YesVotes : NoVotes) += 1;
+			}
+		}
+	}
+
+	const EValorSurrenderResult Result = ValorSurrenderRules::EvaluateVote(YesVotes, NoVotes, Voters.Num(), bTimeExpired);
+	if (Result == EValorSurrenderResult::None)
+	{
+		SendSurrenderVote(Team, EValorSurrenderResult::None);
+		return;
+	}
+
+	Vote->bActive = false;
+	GetWorldTimerManager().ClearTimer(Vote->TimerHandle);
+	UE_LOG(LogValorMatch, Log, TEXT("항복 투표 %s: %s 찬성 %d / %d, 반대 %d%s"), Result == EValorSurrenderResult::Passed ? TEXT("통과") : TEXT("실패"),
+		Team == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"), YesVotes, Voters.Num(), NoVotes, bTimeExpired ? TEXT(" (시간 끝)") : TEXT(""));
+	SendSurrenderVote(Team, Result);
+	if (Result == EValorSurrenderResult::Passed)
+	{
+		ConcedeMatch(Team);
+	}
+}
+
+void AValorMatchGameMode::SendSurrenderVote(EValorTeam Team, EValorSurrenderResult Result) const
+{
+	TArray<AValorPlayerController*> Voters;
+	GetSurrenderVoters(Team, Voters);
+	for (AValorPlayerController* Voter : Voters)
+	{
+		SendSurrenderVoteTo(*Voter, Result);
+	}
+}
+
+void AValorMatchGameMode::SendSurrenderVoteTo(AValorPlayerController& Voter, EValorSurrenderResult Result) const
+{
+	const FSurrenderVoteState* Vote = GetSurrenderVote(ValorTeams::GetTeamOf(&Voter));
+	if (!Vote)
+	{
+		return;
+	}
+
+	TArray<AValorPlayerController*> Voters;
+	GetSurrenderVoters(ValorTeams::GetTeamOf(&Voter), Voters);
+	FValorSurrenderVoteView View;
+	View.bActive = Vote->bActive;
+	View.CallerName = Vote->CallerName;
+	View.RequiredVotes = static_cast<uint8>(FMath::Clamp(Voters.Num(), 0, 255));
+	for (const TPair<TWeakObjectPtr<APlayerState>, bool>& Entry : Vote->Votes)
+	{
+		const APlayerState* EntryState = Entry.Key.Get();
+		if (!EntryState)
+		{
+			continue;
+		}
+		if (Entry.Value && Voters.ContainsByPredicate([EntryState](const AValorPlayerController* Other) { return Other->PlayerState == EntryState; }))
+		{
+			++View.YesVotes;
+		}
+		if (EntryState == Voter.PlayerState)
+		{
+			View.MyVote = Entry.Value ? 1 : -1;
+		}
+	}
+	// 서버 월드 시간(클라는 GameState의 서버 시간 추정치로 남은 시간을 센다).
+	const AGameStateBase* BaseGameState = GameState;
+	const double ServerNow = BaseGameState ? BaseGameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+	View.EndServerTime = static_cast<float>(ServerNow + FMath::Max(Vote->EndTime - GetWorld()->GetTimeSeconds(), 0.0));
+	View.Result = Result;
+	Voter.ClientSurrenderVote(View);
+}
+
+void AValorMatchGameMode::CancelSurrenderVotes(bool bResetUsage)
+{
+	for (FSurrenderVoteState* Vote : {&SurrenderVoteA, &SurrenderVoteB})
+	{
+		const bool bWasActive = Vote->bActive;
+		Vote->bActive = false;
+		Vote->Votes.Reset();
+		GetWorldTimerManager().ClearTimer(Vote->TimerHandle);
+		if (bResetUsage)
+		{
+			Vote->UsedPeriod = -1;
+		}
+		if (bWasActive)
+		{
+			// 화면의 투표 창을 닫는다(결과 없이).
+			SendSurrenderVote(Vote == &SurrenderVoteA ? EValorTeam::TeamA : EValorTeam::TeamB, EValorSurrenderResult::None);
+		}
+	}
+}
+
+void AValorMatchGameMode::ConcedeMatch(EValorTeam SurrenderingTeam)
+{
+	AValorGameState* ValorGameState = GetValorGameState();
+	const EValorTeam Winner = ValorTeams::GetOpposingTeam(SurrenderingTeam);
+	if (!ValorGameState || Winner == EValorTeam::None || !ValorSurrenderRules::IsVotePhase(CurrentPhase))
+	{
+		return;
+	}
+
+	// 점수는 그대로 두고 경기를 끝낸다(결과 화면이 "SURRENDERED"를 보인다). 설치된 스파이크는 터지지 않는다(단계 타이머를 바꾼다).
+	ValorGameState->SetMatchWinner(Winner);
+	ValorGameState->SetSurrenderedTeam(SurrenderingTeam);
+	UE_LOG(LogValorMatch, Log, TEXT("경기 종료: %s 항복, %s 승리 %d:%d"), SurrenderingTeam == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"),
+		Winner == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"), ScoreA, ScoreB);
+	SetPhase(EValorRoundPhase::MatchEnd, MatchEndSeconds);
+}
+
+// ======================================================================================
 // 라운드 상태 머신
 // ======================================================================================
 
 void AValorMatchGameMode::SetPhase(EValorRoundPhase NewPhase, float DurationSeconds)
 {
 	CurrentPhase = NewPhase;
+	// 경기가 끝나면(점수로든 항복으로든) 진행 중인 항복 투표는 의미가 없다.
+	if (!ValorSurrenderRules::IsVotePhase(NewPhase))
+	{
+		CancelSurrenderVotes(false);
+	}
 	if (AValorGameState* ValorGameState = GetValorGameState())
 	{
 		ValorGameState->SetRoundPhase(NewPhase, DurationSeconds);
@@ -769,6 +1013,7 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 	UWorld* World = GetWorld();
 	GetWorldTimerManager().ClearTimer(PhaseTimerHandle);
 	ClearDisconnectedPlayers();
+	CancelSurrenderVotes(true);
 	RoundNumber = 0;
 	ScoreA = 0;
 	ScoreB = 0;
@@ -780,6 +1025,7 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 	{
 		ValorGameState->SetTeamScores(0, 0);
 		ValorGameState->SetMatchWinner(EValorTeam::None);
+		ValorGameState->SetSurrenderedTeam(EValorTeam::None);
 		ValorGameState->SetRoundResult(EValorTeam::None, EValorRoundEndReason::None);
 		// 0라운드(경기 전). 공수는 1라운드와 같게 둬서 대기 중 스폰과 1라운드 스폰이 같은 쪽이다.
 		ValorGameState->SetRoundNumber(0, ValorMatchRules::GetAttackingTeam(1, RoundsPerHalf));
@@ -841,6 +1087,7 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 void AValorMatchGameMode::ResetMatch()
 {
 	ClearDisconnectedPlayers();
+	CancelSurrenderVotes(true);
 	RoundNumber = 0;
 	ScoreA = 0;
 	ScoreB = 0;
@@ -851,6 +1098,7 @@ void AValorMatchGameMode::ResetMatch()
 	{
 		ValorGameState->SetTeamScores(0, 0);
 		ValorGameState->SetMatchWinner(EValorTeam::None);
+		ValorGameState->SetSurrenderedTeam(EValorTeam::None);
 	}
 
 	TArray<AController*> Controllers;

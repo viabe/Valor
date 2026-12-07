@@ -60,6 +60,7 @@ void AValorGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AValorGameState, LastRoundWinner);
 	DOREPLIFETIME(AValorGameState, LastRoundEndReason);
 	DOREPLIFETIME(AValorGameState, MatchWinner);
+	DOREPLIFETIME(AValorGameState, SurrenderedTeam);
 }
 
 void AValorGameState::BuildShopCatalog()
@@ -159,6 +160,15 @@ void AValorGameState::SetMatchWinner(EValorTeam Winner)
 	if (HasAuthority())
 	{
 		MatchWinner = Winner;
+		ForceNetUpdate();
+	}
+}
+
+void AValorGameState::SetSurrenderedTeam(EValorTeam Team)
+{
+	if (HasAuthority())
+	{
+		SurrenderedTeam = Team;
 		ForceNetUpdate();
 	}
 }

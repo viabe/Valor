@@ -160,3 +160,21 @@
 - 서버: 맞은 캐릭터에 공격자별 피해(최근 3초 기록 포함)와 섬광·정찰 끝 시각을 쌓고(`AValorCharacter::GetAssistContributions`), 처치 처리(`AValorGameMode::AwardKillScoreAndAssists`)가 규칙(`ValorScoreRules`)대로 나눠 준다. 어시스트·전투 점수는 PlayerState로 모두에게 복제한다.
 - 확인: 단위 테스트 `Valor.Match.Rules.Score`, 도구 `Valor.Tools.ScoreFlow`(혼자 + 아군 봇 1 + 적 봇 4: 최근 20 / 섬광 / 언제든 50 어시스트, 3초 지난 20은 아님, 전투 점수 115·860, 실제 Tab으로 점수판 캡처 `Saved/ScoreFlow`).
 
+## 13. 항복 투표(7-3)
+
+발로란트 경쟁전 규칙을 따른다(Riot 지원 문서와 패치 노트. 투표 시간 30초는 공개 수치가 없어 추정).
+
+| 규칙 | 내용 |
+|---|---|
+| 시작 | 설정 창(F10/Esc)의 `SURRENDER` 버튼, 콘솔 `ValorSurrender`. 시작한 사람은 찬성. 채팅 `/ff`는 아직 없다(7-4 채팅이 들어온 뒤 연결) |
+| 투표 | 왼쪽 가운데에 창(시작한 사람, 찬성 수/필요한 수, 남은 초). `F5` 찬성, `F6` 반대(콘솔 `ValorSurrenderNo`). 한 번 하면 바꿀 수 없다 |
+| 통과 | 접속 중인 우리 팀 사람 모두 찬성(만장일치). 나간 사람·봇은 세지 않는다. 투표 중에 누가 나가면 다시 센다(남은 사람이 모두 찬성했으면 통과) |
+| 실패 | 반대가 하나라도 있거나, 시간(30초)이 끝날 때까지 다 찬성하지 않으면(안 한 사람은 반대) |
+| 언제 | 5라운드부터, 구매·교전·설치 뒤·라운드 결과 단계. 팀마다 반(전반·후반·연장전)에 한 번. 실패해도 쓴 것으로 친다 |
+| 결과 | 통과하면 경기가 바로 끝나고 상대 팀이 이긴다(점수는 그대로). 결과 화면에 `YOUR TEAM SURRENDERED` / `ENEMY TEAM SURRENDERED` |
+
+- 상대 팀은 투표가 있는지 모른다. 서버가 투표 상태를 우리 팀 사람에게만 Client RPC로 보낸다(`AValorPlayerController::ClientSurrenderVote`). 경기 결과(`AValorGameState::GetSurrenderedTeam`)만 모두에게 복제한다.
+- 개발용 URL 옵션: `?SurrenderRound=N`(시작할 수 있는 첫 라운드), `?SurrenderVoteTime=초`.
+- F5/F6은 투표 창이 떠 있고 아직 투표하지 않았을 때만 투표로 쓴다(키 바꾸기에서 F5/F6을 다른 동작에 묶었어도 그때는 투표가 먼저). 채팅을 쓰는 중에는 글자로 들어간다.
+- 구조: 규칙 `ValorSurrenderRules`(ValorMatchTypes), 서버 `AValorMatchGameMode::HandleSurrenderVote`(팀별 상태, 시간 끝 타이머, 접속·나감에 다시 세기, 경기 끝·대기실로 돌아갈 때 지움), 화면 `UI/ValorHUDSurrender.cpp`.
+- 확인: 단위 테스트 `Valor.Match.Rules.Surrender`(반 나누기, 단계, 시작 조건, 만장일치·시간 끝·반대), 도구 `Valor.Tools.Surrender.Server/ClientA/ClientB`(NetTools.md).

@@ -176,6 +176,9 @@ private:
 	// 서버 응답이 끊기면(서버가 죽음, 네트워크 문제) 화면 가운데 경고와 끊김까지 남은 시간.
 	void DrawConnectionWarning(float CenterX, float CenterY, float UIScale);
 
+	// 항복 투표(7-3, ValorHUDSurrender.cpp): 왼쪽 가운데에 우리 팀 투표(시작한 사람·찬성 수·남은 시간·F5/F6), 끝난 결과, 시작할 수 없는 이유.
+	void DrawSurrenderVote(float UIScale);
+
 	// 요원 선택 창: 요원 카드(이름·스킬 네 칸), 팀원 선택 상황, LOCK IN 버튼.
 	void DrawAgentSelect(float CenterX, float UIScale);
 

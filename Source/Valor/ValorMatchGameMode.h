@@ -84,6 +84,14 @@ public:
 	// 접속이 끊겨 캐릭터를 치우기 직전(AValorPlayerController::PawnLeavingGame). 구매 단계면 지금 장비를 남길 수 있게 기록한다.
 	void HandlePawnLeavingGame(AController& Leaving);
 
+	// === 항복 투표(7-3) ===
+	// 플레이어의 표(서버 RPC가 부른다). 우리 팀 투표가 없으면 찬성은 새 투표를 시작한다(시작한 사람은 찬성).
+	// 시작할 수 없으면 이유를 그 사람에게만 알린다. 규칙은 ValorSurrenderRules.
+	void HandleSurrenderVote(AController* Voter, bool bYes);
+	// 확인용(도구): 팀 투표가 진행 중인가, 그 팀이 마지막으로 투표한 반.
+	bool IsSurrenderVoteActive(EValorTeam Team) const;
+	int32 GetSurrenderUsedPeriod(EValorTeam Team) const;
+
 	// === 스파이크(서버, AValorSpike가 부른다) ===
 	// 설치: 교전 → 설치 단계(폭발까지 SpikeDetonationSeconds), 공격 팀 전원 +PlantBonus.
 	void HandleSpikePlanted(class AValorCharacter* Planter);
@@ -132,6 +140,14 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Rounds", meta=(ClampMin="1"))
 	int32 RoundsToWin = 13;
+
+	// 항복 투표를 시작할 수 있는 첫 라운드. URL ?SurrenderRound=로 바꿀 수 있다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Surrender", meta=(ClampMin="1"))
+	int32 SurrenderMinRound = ValorSurrenderRules::DefaultMinRound;
+
+	// 투표 시간(초). URL ?SurrenderVoteTime=로 바꿀 수 있다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Surrender", meta=(ClampMin="1.0"))
+	float SurrenderVoteSeconds = ValorSurrenderRules::DefaultVoteSeconds;
 
 	// 경제 초기화 라운드(1라운드, 후반 첫 라운드)의 시작 크레딧. 상점에 권총이 없는 동안(권총 에셋 전)은
 	// 가장 싼 총을 하나 살 수 있도록 그 값까지 올려 준다(ValorMatchRules::ComputeEconomyResetCredits, 지금 버키 850).
@@ -239,6 +255,35 @@ private:
 	// 라운드 시작 준비(구매 기록 지우기, 스킬 충전, 경제 초기화·연장전 크레딧). 접속 중인 사람과 보관 기록이 같이 쓴다.
 	void PrepareStateForRound(AValorPlayerState& PlayerState, bool bEconomyReset, bool bOvertime) const;
 	void CheckElimination();
+
+	// 항복 투표(7-3). 팀마다 하나.
+	struct FSurrenderVoteState
+	{
+		bool bActive = false;
+		FString CallerName;
+		double EndTime = 0.0;
+		// 이 팀이 마지막으로 투표한 반(-1이면 아직 없음).
+		int32 UsedPeriod = -1;
+		// 표(접속 중인 사람의 PlayerState → 찬성). 나간 사람의 표는 세지 않는다.
+		TArray<TPair<TWeakObjectPtr<APlayerState>, bool>> Votes;
+		FTimerHandle TimerHandle;
+	};
+	FSurrenderVoteState SurrenderVoteA;
+	FSurrenderVoteState SurrenderVoteB;
+	FSurrenderVoteState* GetSurrenderVote(EValorTeam Team);
+	const FSurrenderVoteState* GetSurrenderVote(EValorTeam Team) const;
+	// 투표할 수 있는 사람: 접속 중인 그 팀 사람(봇 제외).
+	void GetSurrenderVoters(EValorTeam Team, TArray<class AValorPlayerController*>& OutVoters) const;
+	// 표를 다시 세서 통과·실패를 정하고 팀에 알린다(표, 접속·나감, 시간 끝).
+	void UpdateSurrenderVote(EValorTeam Team, bool bTimeExpired = false);
+	void HandleSurrenderVoteExpired(EValorTeam Team);
+	// 팀 사람에게 지금 투표 상태를 보낸다(Result는 끝난 투표의 결과).
+	void SendSurrenderVote(EValorTeam Team, EValorSurrenderResult Result) const;
+	void SendSurrenderVoteTo(class AValorPlayerController& Voter, EValorSurrenderResult Result) const;
+	// 진행 중인 투표를 끝낸다(경기 끝·새 경기). bResetUsage면 반 사용 기록도 지운다.
+	void CancelSurrenderVotes(bool bResetUsage);
+	// 통과: 경기를 끝내고 상대 팀 승리.
+	void ConcedeMatch(EValorTeam SurrenderingTeam);
 	bool IsRoundLive() const { return CurrentPhase == EValorRoundPhase::Combat || CurrentPhase == EValorRoundPhase::SpikePlanted; }
 
 	// 스킬: 요원 지정(없으면 기본 요원), 라운드 시작 충전, 궁극기 포인트, 캐릭터에 스킬 부여.

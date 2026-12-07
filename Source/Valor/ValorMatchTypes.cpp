@@ -135,6 +135,71 @@ namespace ValorMatchRules
 	}
 }
 
+namespace ValorSurrenderRules
+{
+	int32 GetVotePeriod(int32 RoundNumber, int32 RoundsPerHalf)
+	{
+		const int32 Half = FMath::Max(RoundsPerHalf, 1);
+		if (RoundNumber <= Half)
+		{
+			return 0;
+		}
+		return RoundNumber <= Half * 2 ? 1 : 2;
+	}
+
+	bool IsVotePhase(EValorRoundPhase Phase)
+	{
+		return Phase == EValorRoundPhase::BuyPhase || Phase == EValorRoundPhase::Combat || Phase == EValorRoundPhase::SpikePlanted
+			|| Phase == EValorRoundPhase::RoundEnd;
+	}
+
+	EValorSurrenderBlock CanStartVote(EValorRoundPhase Phase, int32 RoundNumber, int32 MinRound, int32 UsedPeriod, bool bVoteInProgress, int32 RoundsPerHalf)
+	{
+		if (!IsVotePhase(Phase) || RoundNumber <= 0)
+		{
+			return EValorSurrenderBlock::NotInMatch;
+		}
+		if (bVoteInProgress)
+		{
+			return EValorSurrenderBlock::InProgress;
+		}
+		if (RoundNumber < MinRound)
+		{
+			return EValorSurrenderBlock::TooEarly;
+		}
+		if (UsedPeriod == GetVotePeriod(RoundNumber, RoundsPerHalf))
+		{
+			return EValorSurrenderBlock::AlreadyUsed;
+		}
+		return EValorSurrenderBlock::None;
+	}
+
+	EValorSurrenderResult EvaluateVote(int32 YesVotes, int32 NoVotes, int32 EligibleVoters, bool bTimeExpired)
+	{
+		if (NoVotes > 0)
+		{
+			return EValorSurrenderResult::Failed;
+		}
+		if (EligibleVoters > 0 && YesVotes >= EligibleVoters)
+		{
+			return EValorSurrenderResult::Passed;
+		}
+		return bTimeExpired || EligibleVoters <= 0 ? EValorSurrenderResult::Failed : EValorSurrenderResult::None;
+	}
+
+	FString GetBlockMessage(EValorSurrenderBlock Block, int32 MinRound)
+	{
+		switch (Block)
+		{
+		case EValorSurrenderBlock::NotInMatch: return TEXT("YOU CAN ONLY SURRENDER DURING A MATCH");
+		case EValorSurrenderBlock::TooEarly: return FString::Printf(TEXT("YOU CAN SURRENDER FROM ROUND %d"), MinRound);
+		case EValorSurrenderBlock::AlreadyUsed: return TEXT("YOUR TEAM ALREADY VOTED THIS HALF");
+		case EValorSurrenderBlock::InProgress: return TEXT("A SURRENDER VOTE IS ALREADY IN PROGRESS");
+		default: return FString();
+		}
+	}
+}
+
 namespace ValorSpikeRules
 {
 	float AdvancePlant(float Progress, float DeltaSeconds, bool bPlanting)

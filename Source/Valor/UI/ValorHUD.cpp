@@ -181,6 +181,7 @@ void AValorHUD::DrawHUD()
 		DrawSpikeStatus(CenterX, CenterY, TextUIScale);
 		DrawMatchStatus(CenterX, TextUIScale);
 		DrawRoundBanner(CenterX, CenterY, TextUIScale);
+		DrawSurrenderVote(TextUIScale);
 		if (!bLocalDead)
 		{
 			DrawCredits(TextUIScale);
@@ -1165,6 +1166,13 @@ void AValorHUD::DrawRoundBanner(float CenterX, float CenterY, float UIScale)
 		const TCHAR* NextText = ValorGameState->GetLobbyMinPlayers() > 0 ? TEXT("BACK TO LOBBY IN") : TEXT("NEW MATCH IN");
 		Detail = FString::Printf(TEXT("%d - %d   |   %s %s"), ValorGameState->GetTeamScore(ShownTeam), ValorGameState->GetTeamScore(ValorTeams::GetOpposingTeam(ShownTeam)),
 			NextText, *ValorMatchHUD::FormatTime(ValorGameState->GetPhaseTimeRemaining()));
+		// 항복 투표(7-3)로 끝난 경기.
+		if (const EValorTeam Surrendered = ValorGameState->GetSurrenderedTeam(); Surrendered != EValorTeam::None)
+		{
+			const TCHAR* Who = LocalTeam == EValorTeam::None ? (Surrendered == EValorTeam::TeamA ? TEXT("TEAM A") : TEXT("TEAM B"))
+				: Surrendered == LocalTeam ? TEXT("YOUR TEAM") : TEXT("ENEMY TEAM");
+			Detail = FString::Printf(TEXT("%s SURRENDERED   |   %s"), Who, *Detail);
+		}
 	}
 	else
 	{

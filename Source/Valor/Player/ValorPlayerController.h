@@ -6,6 +6,7 @@
 #include "Weapons/Data/ValorWeaponDataAsset.h"
 #include "Session/ValorSessionTypes.h"
 #include "Settings/ValorKeyBindingTypes.h"
+#include "ValorMatchTypes.h"
 #include "ValorPlayerController.generated.h"
 
 class AValorWeaponBase;
@@ -145,6 +146,29 @@ public:
 
 	// 설정 창의 "나가기"는 두 번 눌러야 한다(실수 방지). 첫 클릭부터 이 시각까지 다시 누르면 나간다(로컬 시각).
 	double LeaveConfirmUntil = -1.0;
+
+	// === 항복 투표(7-3) ===
+	// 찬성(우리 팀 투표가 없으면 새 투표 시작) / 반대. 키 F5·F6(투표 중에만), 설정 창 SURRENDER 버튼, 콘솔 ValorSurrender·ValorSurrenderNo.
+	void SurrenderVote(bool bYes);
+
+	// 서버가 보낸 우리 팀 투표 상태와 받은 시각(로컬 실제 시간). 끝난 투표의 결과는 잠시 보인다.
+	const FValorSurrenderVoteView& GetSurrenderVoteView() const { return SurrenderVoteView; }
+	double GetSurrenderVoteReceivedTime() const { return SurrenderVoteReceivedTime; }
+	// 시작할 수 없을 때 서버가 보낸 이유(예: "YOU CAN SURRENDER FROM ROUND 5")와 받은 시각.
+	const FString& GetSurrenderNotice() const { return SurrenderNotice; }
+	double GetSurrenderNoticeTime() const { return SurrenderNoticeTime; }
+
+	UFUNCTION(Client, Reliable)
+	void ClientSurrenderVote(const FValorSurrenderVoteView& View);
+
+	UFUNCTION(Client, Reliable)
+	void ClientSurrenderNotice(const FString& Notice);
+
+	UFUNCTION(Exec)
+	void ValorSurrender();
+
+	UFUNCTION(Exec)
+	void ValorSurrenderNo();
 
 	// === 서버 연결 상태(클라) ===
 	// 서버에서 마지막으로 패킷을 받은 뒤 지난 실제 시간(초). 서버에 붙은 클라가 아니면 0.
@@ -389,6 +413,15 @@ private:
 
 	// 관전을 시작할 로컬 시각(죽은 뒤 DeathCamSeconds). 음수면 예약 없음.
 	double SpectateStartTime = -1.0;
+
+	// 항복 투표(7-3): 서버에 보내는 표, 클라가 받은 상태.
+	UFUNCTION(Server, Reliable)
+	void ServerSurrenderVote(bool bYes);
+
+	FValorSurrenderVoteView SurrenderVoteView;
+	double SurrenderVoteReceivedTime = -1.0;
+	FString SurrenderNotice;
+	double SurrenderNoticeTime = -1.0;
 
 	double GetLocalTime() const;
 	void ClearDeathFeedback();

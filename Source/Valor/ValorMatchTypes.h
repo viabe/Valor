@@ -139,6 +139,90 @@ namespace ValorMatchRules
 	VALOR_API bool ShouldKeepLoadoutOnLeave(EValorRoundPhase Phase);
 }
 
+// 항복 투표(7-3) 결과. 투표가 끝난 뒤 잠시 화면에 보인다.
+UENUM()
+enum class EValorSurrenderResult : uint8
+{
+	None,
+	Passed,
+	Failed
+};
+
+// 항복 투표를 시작할 수 없는 이유(None이면 시작할 수 있다).
+UENUM()
+enum class EValorSurrenderBlock : uint8
+{
+	None,
+	// 경기 중이 아니다(대기실·요원 선택·경기 끝).
+	NotInMatch,
+	// 아직 이른 라운드.
+	TooEarly,
+	// 이번 반(전반·후반·연장전)에 이미 한 번 했다.
+	AlreadyUsed,
+	// 우리 팀 투표가 이미 진행 중이다.
+	InProgress
+};
+
+// 한 팀의 항복 투표 상태(서버가 그 팀 사람에게만 Client RPC로 보낸다. 상대 팀은 투표가 있는지 모른다).
+USTRUCT()
+struct FValorSurrenderVoteView
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	bool bActive = false;
+
+	// 투표를 시작한 사람.
+	UPROPERTY()
+	FString CallerName;
+
+	// 찬성 수 / 필요한 수(접속 중인 우리 팀 사람 전원).
+	UPROPERTY()
+	uint8 YesVotes = 0;
+
+	UPROPERTY()
+	uint8 RequiredVotes = 0;
+
+	// 받는 사람의 표: 0 아직, 1 찬성, -1 반대.
+	UPROPERTY()
+	int8 MyVote = 0;
+
+	// 투표가 끝나는 서버 월드 시간.
+	UPROPERTY()
+	float EndServerTime = 0.0f;
+
+	// 끝난 투표의 결과(bActive가 false일 때). 화면이 잠시 보여 준다.
+	UPROPERTY()
+	EValorSurrenderResult Result = EValorSurrenderResult::None;
+};
+
+// 항복 투표 규칙(서버 게임 모드와 테스트가 같이 쓴다). 발로란트 경쟁전 기준.
+//   - 채팅 /ff 또는 버튼으로 시작, 시작한 사람은 찬성. F5 찬성, F6 반대. 투표하지 않으면 반대로 친다(시간이 끝나면 실패).
+//   - 접속 중인 우리 팀 사람이 모두 찬성해야 한다(나간 사람·봇은 세지 않는다).
+//   - 팀마다 반(전반·후반·연장전)에 한 번. 실패해도 쓴 것으로 친다. 5라운드부터.
+//   - 통과하면 경기가 바로 끝나고 상대 팀이 이긴다.
+namespace ValorSurrenderRules
+{
+	constexpr int32 DefaultMinRound = 5;
+	// 투표 시간(공개 수치 없음, 추정).
+	constexpr float DefaultVoteSeconds = 30.0f;
+
+	// 이 라운드가 몇 번째 반인가: 0 전반, 1 후반, 2 연장전.
+	VALOR_API int32 GetVotePeriod(int32 RoundNumber, int32 RoundsPerHalf = 12);
+
+	// 투표할 수 있는 단계(구매·교전·설치 뒤·라운드 결과).
+	VALOR_API bool IsVotePhase(EValorRoundPhase Phase);
+
+	// 시작할 수 있나. UsedPeriod는 이 팀이 마지막으로 투표한 반(-1이면 아직 없음).
+	VALOR_API EValorSurrenderBlock CanStartVote(EValorRoundPhase Phase, int32 RoundNumber, int32 MinRound, int32 UsedPeriod, bool bVoteInProgress, int32 RoundsPerHalf = 12);
+
+	// 진행 중인 투표의 결과: 모두 찬성이면 통과, 반대가 하나라도 있거나 시간이 끝나면 실패, 아니면 None(계속).
+	VALOR_API EValorSurrenderResult EvaluateVote(int32 YesVotes, int32 NoVotes, int32 EligibleVoters, bool bTimeExpired);
+
+	// 시작할 수 없을 때 보여 줄 문구.
+	VALOR_API FString GetBlockMessage(EValorSurrenderBlock Block, int32 MinRound);
+}
+
 // 스파이크 설치·해체 진행 계산(서버 스파이크와 테스트가 같이 쓴다). 값은 발로란트 기준: 설치 4초, 해체 7초(절반 3.5초 지점 저장).
 namespace ValorSpikeRules
 {

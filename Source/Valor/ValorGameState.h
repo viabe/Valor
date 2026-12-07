@@ -124,6 +124,10 @@ public:
 	EValorRoundEndReason GetLastRoundEndReason() const { return LastRoundEndReason; }
 	EValorTeam GetMatchWinner() const { return MatchWinner; }
 
+	// 항복 투표(7-3)로 경기를 내준 팀(없으면 None). 결과 화면이 "SURRENDERED"를 보인다.
+	EValorTeam GetSurrenderedTeam() const { return SurrenderedTeam; }
+	void SetSurrenderedTeam(EValorTeam Team);
+
 	// 이번 단계 남은 시간(초). 시간 제한이 없으면 -1.
 	float GetPhaseTimeRemaining() const;
 
@@ -209,6 +213,9 @@ protected:
 
 	UPROPERTY(Replicated)
 	EValorTeam MatchWinner = EValorTeam::None;
+
+	UPROPERTY(Replicated)
+	EValorTeam SurrenderedTeam = EValorTeam::None;
 
 private:
 	void BuildShopCatalog();

@@ -14,6 +14,7 @@
 #include "Player/ValorPlayerController.h"
 #include "Settings/ValorUserSettings.h"
 #include "Session/ValorSessionSubsystem.h"
+#include "ValorGameState.h"
 
 namespace ValorSettingsMenu
 {
@@ -311,6 +312,13 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		ValorController->SetSettingsOpen(false);
 		return true;
 	}
+	if (Target == TEXT("Surrender"))
+	{
+		// 항복 투표(7-3): 우리 팀 투표가 없으면 시작, 있으면 찬성. 결과·이유는 창을 닫으면 왼쪽에 보인다.
+		ValorController->SurrenderVote(true);
+		ValorController->SetSettingsOpen(false);
+		return true;
+	}
 	if (Target == TEXT("Leave"))
 	{
 		// 두 번 눌러야 나간다(첫 번째는 3초 동안 "CONFIRM LEAVE"로 바뀐다).
@@ -505,6 +513,13 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 			DrawRect2D(FLinearColor(0.55f, 0.05f, 0.05f, 1.0f), X - (2.0f * S), TabY - (2.0f * S), TopButtonWidth + (4.0f * S), TabHeight + (4.0f * S), 1.0f);
 		}
 		DrawTopButton(bConfirming ? TEXT("CONFIRM LEAVE") : TEXT("LEAVE MATCH"), false, TEXT("Set_Leave"));
+
+		// 경기 모드(라운드제)에서만 항복 투표(7-3).
+		const AValorGameState* ValorGameState = GetWorld() ? GetWorld()->GetGameState<AValorGameState>() : nullptr;
+		if (ValorGameState && ValorGameState->UsesRounds())
+		{
+			DrawTopButton(TEXT("SURRENDER"), false, TEXT("Set_Surrender"));
+		}
 	}
 
 	const float ContentX = PanelX + Margin;

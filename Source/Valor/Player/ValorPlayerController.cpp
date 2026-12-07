@@ -242,6 +242,14 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 		return true;
 	}
 
+	// 항복 투표(7-3): 우리 팀 투표 중이고 아직 투표하지 않았으면 F5 찬성, F6 반대.
+	if (IsLocalController() && !IsInMainMenu() && Params.Event == IE_Pressed && SurrenderVoteView.bActive && SurrenderVoteView.MyVote == 0
+		&& (Params.Key == EKeys::F5 || Params.Key == EKeys::F6))
+	{
+		SurrenderVote(Params.Key == EKeys::F5);
+		return true;
+	}
+
 	// 메인 메뉴 키보드: 캐릭터(입력 컴포넌트)가 없으므로 여기서 받는다. 마우스는 그대로 넘겨 클릭 영역이 동작하게 한다.
 	// Shift·Ctrl 같은 보조 키는 엔진이 누름 상태를 기록해야(IsInputKeyDown) 대문자·붙여넣기가 되므로 그대로 넘긴다.
 	if (IsLocalController() && !Params.Key.IsMouseButton() && !Params.Key.IsAnalog() && !Params.Key.IsModifierKey()
@@ -732,6 +740,45 @@ void AValorPlayerController::ValorCredits(int32 Amount)
 void AValorPlayerController::ValorSkipPhase()
 {
 	ServerDebugSkipPhase();
+}
+
+// ======================================================================================
+// 항복 투표(7-3)
+// ======================================================================================
+
+void AValorPlayerController::SurrenderVote(bool bYes)
+{
+	ServerSurrenderVote(bYes);
+}
+
+void AValorPlayerController::ValorSurrender()
+{
+	SurrenderVote(true);
+}
+
+void AValorPlayerController::ValorSurrenderNo()
+{
+	SurrenderVote(false);
+}
+
+void AValorPlayerController::ServerSurrenderVote_Implementation(bool bYes)
+{
+	if (AValorMatchGameMode* MatchGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AValorMatchGameMode>() : nullptr)
+	{
+		MatchGameMode->HandleSurrenderVote(this, bYes);
+	}
+}
+
+void AValorPlayerController::ClientSurrenderVote_Implementation(const FValorSurrenderVoteView& View)
+{
+	SurrenderVoteView = View;
+	SurrenderVoteReceivedTime = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+}
+
+void AValorPlayerController::ClientSurrenderNotice_Implementation(const FString& Notice)
+{
+	SurrenderNotice = Notice;
+	SurrenderNoticeTime = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 }
 
 void AValorPlayerController::ServerDebugSetCredits_Implementation(int32 Amount)
