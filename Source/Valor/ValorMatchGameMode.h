@@ -4,6 +4,7 @@
 #include "ValorGameMode.h"
 #include "AbilitySystem/ValorAgentTypes.h"
 #include "ValorMatchTypes.h"
+#include "Player/ValorBotTypes.h"
 #include "ValorMatchGameMode.generated.h"
 
 class AValorGameState;
@@ -65,8 +66,15 @@ public:
 	// 개발용: 지금 단계를 바로 끝낸다(단계 타이머가 끝난 것과 같다).
 	void DebugSkipPhase();
 
-	// 개발용: 봇(허수아비) 한 명을 팀에 넣는다(None이면 인원이 적은 팀). 대기·구매 단계면 바로 스폰, 아니면 다음 라운드.
+	// 개발용: 봇 한 명을 팀에 넣는다(None이면 인원이 적은 팀). 대기·구매 단계면 바로 스폰, 아니면 다음 라운드.
+	// 행동·실력은 지금 봇 설정(BotBehavior·BotSkill)을 따른다. 기본은 Idle(허수아비).
 	void AddBot(EValorTeam Team);
+
+	// 연습용 봇(6-6): 모든 봇(지금 있는 봇 + 앞으로 넣을 봇)의 행동·실력. 콘솔 ValorBotMode/ValorBotSkill, URL ?BotMode=Fight?BotSkill=Hard.
+	void SetBotBehavior(EValorBotBehavior NewBehavior);
+	void SetBotSkill(EValorBotSkill NewSkill);
+	EValorBotBehavior GetBotBehavior() const { return BotBehavior; }
+	EValorBotSkill GetBotSkill() const { return BotSkill; }
 
 	// === 스파이크(서버, AValorSpike가 부른다) ===
 	// 설치: 교전 → 설치 단계(폭발까지 SpikeDetonationSeconds), 공격 팀 전원 +PlantBonus.
@@ -251,4 +259,10 @@ private:
 	TArray<FTransform> DefenseSpawnBases;
 
 	int32 BotCount = 0;
+	EValorBotBehavior BotBehavior = EValorBotBehavior::Idle;
+	EValorBotSkill BotSkill = EValorBotSkill::Normal;
+	// 봇 무빙·조준 난수 시드(봇마다 다르게, 경기마다 같은 순서).
+	int32 BotSeedCounter = 0;
+
+	void ApplyBotConfigToAll();
 };

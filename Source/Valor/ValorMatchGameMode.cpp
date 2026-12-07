@@ -90,6 +90,10 @@ void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Option
 	ReadSeconds(TEXT("MatchEndTime"), MatchEndSeconds);
 	ReadSeconds(TEXT("SpikeTime"), SpikeDetonationSeconds);
 	ReadSeconds(TEXT("SelectTime"), AgentSelectSeconds);
+
+	// 연습용 봇 설정(?BotMode=Fight?BotSkill=Hard). 모르는 값은 무시한다.
+	ValorBotRules::ParseBehavior(UGameplayStatics::ParseOption(Options, TEXT("BotMode")), BotBehavior);
+	ValorBotRules::ParseSkill(UGameplayStatics::ParseOption(Options, TEXT("BotSkill")), BotSkill);
 }
 
 void AValorMatchGameMode::InitGameState()
@@ -284,6 +288,8 @@ void AValorMatchGameMode::AddBot(EValorTeam Team)
 	}
 	PlayerState->SetIsABot(true);
 	PlayerState->SetPlayerName(FString::Printf(TEXT("Bot %d"), ++BotCount));
+	Bot->SetRandomSeed(++BotSeedCounter * 7919);
+	Bot->SetBotConfig(BotBehavior, BotSkill);
 	PlayerState->SetTeam(Team);
 	PlayerState->SetCredits(ValorMatchEconomy::GetEconomyResetCredits(GetValorGameState(), StartingCredits));
 	EnsureAgent(*PlayerState);
@@ -300,6 +306,27 @@ void AValorMatchGameMode::AddBot(EValorTeam Team)
 			(Team == EValorTeam::TeamA ? bTeamAHadPlayers : bTeamBHadPlayers) = true;
 		}
 	}
+}
+
+void AValorMatchGameMode::SetBotBehavior(EValorBotBehavior NewBehavior)
+{
+	BotBehavior = NewBehavior;
+	ApplyBotConfigToAll();
+}
+
+void AValorMatchGameMode::SetBotSkill(EValorBotSkill NewSkill)
+{
+	BotSkill = NewSkill;
+	ApplyBotConfigToAll();
+}
+
+void AValorMatchGameMode::ApplyBotConfigToAll()
+{
+	for (TActorIterator<AValorBotController> It(GetWorld()); It; ++It)
+	{
+		It->SetBotConfig(BotBehavior, BotSkill);
+	}
+	UE_LOG(LogValorMatch, Log, TEXT("봇 설정: %s / %s"), ValorBotRules::BehaviorName(BotBehavior), ValorBotRules::SkillName(BotSkill));
 }
 
 void AValorMatchGameMode::DebugSkipPhase()

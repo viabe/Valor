@@ -682,6 +682,50 @@ void AValorPlayerController::ServerDebugAddBot_Implementation(uint8 Team)
 #endif
 }
 
+void AValorPlayerController::ValorBotMode(const FString& Mode)
+{
+	ServerDebugSetBotConfig(Mode, FString());
+}
+
+void AValorPlayerController::ValorBotSkill(const FString& SkillName)
+{
+	ServerDebugSetBotConfig(FString(), SkillName);
+}
+
+void AValorPlayerController::ServerDebugSetBotConfig_Implementation(const FString& Mode, const FString& SkillName)
+{
+#if !UE_BUILD_SHIPPING
+	AValorMatchGameMode* MatchGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AValorMatchGameMode>() : nullptr;
+	if (!MatchGameMode)
+	{
+		ClientMessage(TEXT("봇은 경기 모드(?game=Match)에서만 쓸 수 있습니다."));
+		return;
+	}
+
+	EValorBotBehavior Behavior = MatchGameMode->GetBotBehavior();
+	EValorBotSkill Skill = MatchGameMode->GetBotSkill();
+	if (!Mode.IsEmpty() && !ValorBotRules::ParseBehavior(Mode, Behavior))
+	{
+		ClientMessage(TEXT("ValorBotMode Idle|Strafe|Fight|Hunt"));
+		return;
+	}
+	if (!SkillName.IsEmpty() && !ValorBotRules::ParseSkill(SkillName, Skill))
+	{
+		ClientMessage(TEXT("ValorBotSkill Easy|Normal|Hard"));
+		return;
+	}
+	if (Behavior != MatchGameMode->GetBotBehavior())
+	{
+		MatchGameMode->SetBotBehavior(Behavior);
+	}
+	if (Skill != MatchGameMode->GetBotSkill())
+	{
+		MatchGameMode->SetBotSkill(Skill);
+	}
+	ClientMessage(FString::Printf(TEXT("봇: %s / %s"), ValorBotRules::BehaviorName(Behavior), ValorBotRules::SkillName(Skill)));
+#endif
+}
+
 void AValorPlayerController::ValorTagMe(const FString& IntervalSeconds, const FString& StrengthPercent)
 {
 	const bool bOff = IntervalSeconds.Equals(TEXT("off"), ESearchCase::IgnoreCase) || (!IntervalSeconds.IsEmpty() && FCString::Atof(*IntervalSeconds) <= 0.0f);

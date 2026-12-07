@@ -223,7 +223,7 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerDebugSkipPhase();
 
-	// ValorAddBot [A|B]: 봇(허수아비)을 팀에 넣는다(생략하면 인원이 적은 팀).
+	// ValorAddBot [A|B]: 봇을 팀에 넣는다(생략하면 인원이 적은 팀). 행동은 ValorBotMode(기본 Idle = 허수아비).
 	UFUNCTION(Exec)
 	void ValorAddBot(const FString& Team);
 
@@ -247,6 +247,18 @@ public:
 
 	UFUNCTION(Server, Reliable)
 	void ServerDebugAddBot(uint8 Team);
+
+	// ValorBotMode Idle|Strafe|Fight|Hunt: 모든 봇(지금 + 앞으로 넣을 봇)의 행동. 기본 Idle(허수아비).
+	//   Strafe = 제자리 좌우 무빙만, Fight = 무빙하다 보이는 적을 쏜다, Hunt = 적 쪽으로 걸어가며 싸운다.
+	UFUNCTION(Exec)
+	void ValorBotMode(const FString& Mode);
+
+	// ValorBotSkill Easy|Normal|Hard: 봇 실력(반응 시간·조준 오차·회전 속도·머리 조준 확률).
+	UFUNCTION(Exec)
+	void ValorBotSkill(const FString& SkillName);
+
+	UFUNCTION(Server, Reliable)
+	void ServerDebugSetBotConfig(const FString& Mode, const FString& SkillName);
 
 	UFUNCTION(Server, Reliable)
 	void ServerDebugKillMe();

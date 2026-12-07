@@ -22,7 +22,8 @@
 |---|---|
 | `ValorCredits 9000` | 내 크레딧을 정한다(1라운드 800으로는 경량 실드만 살 수 있다) |
 | `ValorSkipPhase` | 지금 단계를 바로 끝낸다. 교전을 건너뛰면 시간 종료(수비 승) |
-| `ValorAddBot A` / `ValorAddBot B` | 그 팀에 봇(가만히 서 있는 허수아비)을 넣는다. 생략하면 인원이 적은 팀. 혼자서 아군·적이 필요할 때 |
+| `ValorAddBot A` / `ValorAddBot B` | 그 팀에 봇을 넣는다(기본은 가만히 서 있는 허수아비). 생략하면 인원이 적은 팀. 혼자서 아군·적이 필요할 때 |
+| `ValorBotMode Fight` / `ValorBotSkill Hard` | 연습용 봇: 모든 봇의 행동(Idle·Strafe·Fight·Hunt)과 실력(Easy·Normal·Hard). URL `?BotMode=Fight?BotSkill=Hard`도 된다(Bots.md) |
 | `ValorKillMe` | 내 캐릭터를 즉사시킨다(관전 확인용) |
 | `ValorTagMe [간격초\|off] [세기%]` | 서버가 일정 간격으로 내 캐릭터에 피격 감속을 건다(피해 없음, 기본 1.5초마다 72.5%). 크로스헤어 아래 `SLOWED`·`CORRECTIONS` 표시(Weapons.md 피격 감속) |
 | `Valor.HUD.TextScale 1.6` | HUD 글자·패널 배율(0이면 기본 1.4) |

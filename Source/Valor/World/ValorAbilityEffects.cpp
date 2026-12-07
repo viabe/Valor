@@ -14,6 +14,7 @@
 #include "Player/ValorPlayerController.h"
 #include "UObject/ConstructorHelpers.h"
 #include "ValorCharacter.h"
+#include "Player/ValorBotController.h"
 #include "World/ValorSmokeCloud.h"
 
 namespace ValorAbilityEffects
@@ -84,6 +85,11 @@ void AValorFlashBurst::BeginPlay()
 		if (ValorController)
 		{
 			ValorController->ClientFlashed(Seconds);
+		}
+		else if (AValorBotController* BotController = Cast<AValorBotController>(It->GetController()))
+		{
+			// 봇은 화면 대신 "못 보는 시간"으로 받는다(그동안 표적을 잃고 쏘지 않는다).
+			BotController->NotifyFlashed(Seconds);
 		}
 		if (SourceState && OwnerTeam != EValorTeam::None && ValorTeams::GetTeamOf(*It) != OwnerTeam)
 		{
