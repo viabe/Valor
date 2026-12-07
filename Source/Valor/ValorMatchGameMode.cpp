@@ -69,6 +69,13 @@ void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Option
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 
+	// ?WinRounds=N: N라운드를 먼저 이기면 경기 끝(기본 13). 전반은 N-1라운드(발로란트 13/12와 같은 비율). 짧은 경기 확인용.
+	if (UGameplayStatics::HasOption(Options, TEXT("WinRounds")))
+	{
+		RoundsToWin = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("WinRounds"), RoundsToWin), 1, 13);
+		RoundsPerHalf = FMath::Max(RoundsToWin - 1, 1);
+	}
+
 	auto ReadSeconds = [&Options](const TCHAR* Key, float& InOutSeconds)
 	{
 		const FString Value = UGameplayStatics::ParseOption(Options, Key);
@@ -219,10 +226,22 @@ void AValorMatchGameMode::Logout(AController* Exiting)
 		CheckElimination();
 	}
 
-	// 대기실 인원: 나간 컨트롤러는 다음 프레임에 목록에서 빠지므로 그때 센다.
+	// 대기실 인원·빈 서버: 나간 컨트롤러는 다음 프레임에 목록에서 빠지므로 그때 센다.
+	GetWorldTimerManager().SetTimerForNextTick(this, &AValorMatchGameMode::HandlePlayerLeft);
+}
+
+void AValorMatchGameMode::HandlePlayerLeft()
+{
 	if (IsWaitingInLobby())
 	{
-		GetWorldTimerManager().SetTimerForNextTick(this, &AValorMatchGameMode::UpdateLobbyCountdown);
+		UpdateLobbyCountdown();
+		return;
+	}
+	// 데디 서버에 사람이 아무도 없으면 경기를 접는다. 그러지 않으면 빈 서버가 혼자 라운드를 돌리고,
+	// 다음에 들어온 사람이 남의 경기 중간(점수·라운드가 진행된 상태)에 떨어진다.
+	if (bMatchScheduled && GetNumPlayers() == 0)
+	{
+		ReturnToWaiting(TEXT("사람이 모두 나감"));
 	}
 }
 
@@ -385,7 +404,16 @@ void AValorMatchGameMode::HandlePhaseTimerExpired()
 	}
 
 	case EValorRoundPhase::MatchEnd:
-		ResetMatch();
+		// 대기실 서버(데디)는 결과 화면 뒤 대기실로 돌아가 다시 인원을 모은다(나간 사람이 있으면 그만큼 기다린다).
+		// 대기실이 아니면(PIE·혼자 연습) 같은 사람으로 바로 새 경기.
+		if (bLobby)
+		{
+			ReturnToWaiting(TEXT("경기 끝"));
+		}
+		else
+		{
+			ResetMatch();
+		}
 		break;
 
 	default:
@@ -538,6 +566,79 @@ void AValorMatchGameMode::EndRound(EValorTeam Winner, EValorRoundEndReason Reaso
 	}
 
 	SetPhase(EValorRoundPhase::RoundEnd, RoundEndSeconds);
+}
+
+void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
+{
+	UWorld* World = GetWorld();
+	GetWorldTimerManager().ClearTimer(PhaseTimerHandle);
+	RoundNumber = 0;
+	ScoreA = 0;
+	ScoreB = 0;
+	LossStreakA = 0;
+	LossStreakB = 0;
+
+	AValorGameState* ValorGameState = GetValorGameState();
+	if (ValorGameState)
+	{
+		ValorGameState->SetTeamScores(0, 0);
+		ValorGameState->SetMatchWinner(EValorTeam::None);
+		ValorGameState->SetRoundResult(EValorTeam::None, EValorRoundEndReason::None);
+		// 0라운드(경기 전). 공수는 1라운드와 같게 둬서 대기 중 스폰과 1라운드 스폰이 같은 쪽이다.
+		ValorGameState->SetRoundNumber(0, ValorMatchRules::GetAttackingTeam(1, RoundsPerHalf));
+	}
+
+	// 지난 경기의 물체: 바닥의 총, 스킬 물체, 스파이크, 주인 없는 시체.
+	for (TActorIterator<AValorWeaponPickup> It(World); It; ++It)
+	{
+		It->Destroy();
+	}
+	AValorAbilityActor::DestroyAll(World);
+	for (TActorIterator<AValorSpike> It(World); It; ++It)
+	{
+		It->Destroy();
+	}
+	for (TActorIterator<AValorCharacter> It(World); It; ++It)
+	{
+		if (!It->GetController())
+		{
+			It->Destroy();
+		}
+	}
+
+	// 남은 사람(봇 포함): 기록과 경제를 처음으로 돌리고 팀 스폰에 새 캐릭터로 세운다(죽어서 관전 중이던 사람도).
+	RebuildSpawnBases();
+	TArray<AController*> Controllers;
+	GetMatchPlayers(Controllers);
+	int32 AttackIndex = 0;
+	int32 DefenseIndex = 0;
+	for (AController* Controller : Controllers)
+	{
+		AValorPlayerState* PlayerState = Controller->GetPlayerState<AValorPlayerState>();
+		PlayerState->ResetScore();
+		PlayerState->SetUltimatePoints(0);
+		PlayerState->ClearRoundPurchases();
+		PlayerState->SetCredits(ValorMatchEconomy::GetEconomyResetCredits(ValorGameState, StartingCredits));
+		EnsureAgent(*PlayerState);
+		RefreshAbilityChargesForRound(*PlayerState, true);
+		const bool bAttacker = ValorGameState && ValorGameState->GetSideOfTeam(PlayerState->GetTeam()) == EValorTeamSide::Attack;
+		SpawnForRound(Controller, bAttacker ? AttackIndex++ : DefenseIndex++, false);
+	}
+
+	const int32 Humans = GetNumPlayers();
+	UE_LOG(LogValorMatch, Log, TEXT("경기를 접고 처음으로(%s): 남은 사람 %d명"), Reason, Humans);
+
+	// 사람이 없으면 다음 사람이 들어올 때 처음부터 일정을 잡는다(HandleStartingNewPlayer).
+	bMatchScheduled = Humans > 0;
+	if (bLobby)
+	{
+		SetPhase(EValorRoundPhase::WaitingToStart, 0.0f);
+		UpdateLobbyCountdown();
+	}
+	else
+	{
+		SetPhase(EValorRoundPhase::WaitingToStart, Humans > 0 ? FMath::Max(PreMatchDelaySeconds, 0.1f) : 0.0f);
+	}
 }
 
 void AValorMatchGameMode::ResetMatch()

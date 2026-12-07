@@ -8,7 +8,7 @@
 |---|---|
 | PIE | 맵 World Settings → GameMode Override → `ValorMatchGameMode`(C++ 클래스). 캐릭터 BP(`BP_ValorCharacterBase`)는 생성자가 자동으로 고른다 |
 | 단독/패키징 실행 | 맵 URL에 `?game=Match`(별칭, `DefaultEngine.ini`). 데스매치는 `?game=DM` |
-| 빠른 확인 | URL 옵션으로 단계 시간 변경: `?PreMatchTime=3?SelectTime=5?BuyTime=6?RoundTime=20?RoundEndTime=3?MatchEndTime=5?SpikeTime=10` |
+| 빠른 확인 | URL 옵션으로 단계 시간 변경: `?PreMatchTime=3?SelectTime=5?BuyTime=6?RoundTime=20?RoundEndTime=3?MatchEndTime=5?SpikeTime=10`. 짧은 경기: `?WinRounds=2`(2라운드 먼저 이기면 끝, 전반 1라운드. 기본 13/12) |
 
 지금 테스트 맵(`ThridPersonExampleMap`)은 World Settings가 `BP_ValorGameMode`(데스매치)라 PIE 기본은 데스매치다.
 

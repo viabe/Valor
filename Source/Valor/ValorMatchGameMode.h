@@ -215,6 +215,11 @@ private:
 	void StartCombatPhase();
 	void EndRound(EValorTeam Winner, EValorRoundEndReason Reason);
 	void ResetMatch();
+	// 경기를 접고 처음(경기 시작 전)으로 되돌린다: 점수·기록·라운드 물체를 치우고 남은 사람을 팀 스폰에 다시 세운다.
+	// 대기실 서버의 경기 끝, 사람이 모두 나간 서버에서 쓴다. 대기실이면 다시 인원을 기다리고, 아니면 다음 사람이 들어올 때 시작한다.
+	void ReturnToWaiting(const TCHAR* Reason);
+	// 누가 나간 다음 프레임(나간 컨트롤러가 목록에서 빠진 뒤): 사람이 아무도 없으면 경기를 접는다.
+	void HandlePlayerLeft();
 	void CheckElimination();
 	bool IsRoundLive() const { return CurrentPhase == EValorRoundPhase::Combat || CurrentPhase == EValorRoundPhase::SpikePlanted; }
 

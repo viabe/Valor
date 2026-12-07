@@ -74,8 +74,8 @@ for ROLE in Server ClientA ClientB; do
   RESULT=$(grep -aoE "Result=\{[A-Za-z]+\} Name=\{[A-Za-z]+\}" "$LOG" | head -1)
   echo "== $ROLE: ${RESULT:-no result}"
   [[ "$RESULT" == *"Success"* ]] || STATUS=1
-  # 도구가 남긴 정보 줄(대문자 도구 접두어)과 실패 줄.
-  grep -aE "LogAutomationController: (Error: )?[A-Z]+NET |LogAutomationController: Error: .*(실패|않았|없)" "$LOG" | grep -av "Test Completed" \
+  # 도구가 남긴 정보 줄(대문자 접두어: MATCHNET, TPNET, CYCLE ...)과 실패 줄.
+  grep -aE "LogAutomationController: (Error: )?[A-Z]{4,} |LogAutomationController: Error: .*(실패|않았|없)" "$LOG" | grep -av "Test Completed" \
     | sed 's/^.*LogAutomationController: //' | head -30
 done
 exit $STATUS

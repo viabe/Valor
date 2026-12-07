@@ -1161,8 +1161,10 @@ void AValorHUD::DrawRoundBanner(float CenterX, float CenterY, float UIScale)
 		}
 		TitleColor = bWon ? ValorMatchHUD::AllyColor : ValorMatchHUD::EnemyColor;
 		const EValorTeam ShownTeam = LocalTeam != EValorTeam::None ? LocalTeam : EValorTeam::TeamA;
-		Detail = FString::Printf(TEXT("%d - %d   |   NEW MATCH IN %s"), ValorGameState->GetTeamScore(ShownTeam), ValorGameState->GetTeamScore(ValorTeams::GetOpposingTeam(ShownTeam)),
-			*ValorMatchHUD::FormatTime(ValorGameState->GetPhaseTimeRemaining()));
+		// 대기실 서버(LobbyMinPlayers > 0)는 경기 뒤 대기실로 돌아가 인원을 다시 모은다. 아니면 같은 사람으로 바로 새 경기.
+		const TCHAR* NextText = ValorGameState->GetLobbyMinPlayers() > 0 ? TEXT("BACK TO LOBBY IN") : TEXT("NEW MATCH IN");
+		Detail = FString::Printf(TEXT("%d - %d   |   %s %s"), ValorGameState->GetTeamScore(ShownTeam), ValorGameState->GetTeamScore(ValorTeams::GetOpposingTeam(ShownTeam)),
+			NextText, *ValorMatchHUD::FormatTime(ValorGameState->GetPhaseTimeRemaining()));
 	}
 	else
 	{
