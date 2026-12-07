@@ -21,6 +21,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `ThirdPersonAimNet` | `/Game/Maps/ThridPersonExampleMap?game=DM` |
 | `DediNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=30` |
 | `ServerCycle` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=1?RoundTime=30?RoundEndTime=1?MatchEndTime=3?WinRounds=2` |
+| `Reconnect` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=25?RoundTime=40?RoundEndTime=2?MatchEndTime=3?WinRounds=4` |
 
 - 스크립트는 서버가 포트를 열면 A를, A가 서버에 들어가면 B를 띄운다(로그를 보고 기다린다). 셋이 끝나면 각자의 결과와 도구 로그 줄을 보여 주고, 셋 다 통과하면 종료 코드 0.
 - 한 번에 2~3분 걸린다. 창 둘이 뜬다(가상 그림자·Lumen은 끔).
@@ -36,6 +37,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `TagNet`(Weapons.md 피격 감속) | 가장 긴 빈 길을 골라 B를 A 앞 4m로. B가 맞을 때마다 서버 쪽 B 속도(감속을 무시한 B도 서버에서는 느려짐) | B가 다 달리는 속도가 되면 몸을 한 발씩, 두 번 쏜다(내 화면의 B를 겨눔, 서버가 되감아 판정) | 1회차: 27%까지 느려졌다 회복, 보정 0번. 2회차: 감속 무시 → 서버가 보정. 3회차: `ValorTagMe 0.8`로 2초, 여러 번 감속, 보정 0번 |
 | `ThirdPersonAimNet`(WeaponAttachment.md) | 둘에게 밴달, B를 A 앞 3m로 | 서로 머리를 겨누고 상대 총(시뮬레이티드 프록시)이 내 눈을 향하는지 잰다(`TPNET`, `Saved/ThirdPersonAimNet/ClientA.png`) | 같은 측정 뒤 A에게 두 발(몸통, 머리 윗부분): 예측 탄착·서버 명중 확인·부위 |
 | `ServerCycle`(Menu.md 2절) | 라운드마다 교전 시작에 A를 죽여 B 팀 2:0 승. 결과 화면 뒤 대기실(0라운드, 0:0, 둘 다 살아서 스폰, 기록·스파이크 없음) → 저절로 새 경기. 둘 다 나가면 경기를 접음(캐릭터 없음). A가 다시 오면 새 대기실 | 패배 화면 → 대기실 → 새 경기가 시작되면 나감 → 다시 들어가 새 대기실(1/2, 0라운드) 확인 | 승리 화면 → 대기실 → 새 경기가 시작되면 나감. 캡처 `Saved/ServerCycle` |
+| `Reconnect`(Menu.md 3절) | 1라운드 구매 단계 건너뛰고 교전 시작에 A를 죽임. 2라운드 구매 단계에 A에게 크레딧 4000·궁극기 2를 주고 밴달을 사 줌. A가 나가면 보관 기록(크레딧·밴달·구매 1건), 돌아오면 그대로인지 확인하고 구매 단계를 건너뜀. A가 교전 중에 나가면 진 팀 보상이 보관 기록에 들어가는지, 3라운드에 돌아오면 크레딧 = 나갈 때 + 보상, 밴달 없음 | 밴달이 보이면 나감 → 다시 참가해 내 화면의 팀·요원·사망·궁극기·크레딧·밴달 확인 → 교전이 시작되면 나감 → 다시 참가 | A가 두 번 나갔다 돌아오는 것을 보고(사람 수 2→1→2), 돌아온 A의 사망 기록 확인 |
 | `DediNet`(Menu.md) | 대기실 1/2 → 2/2 카운트다운 → 시작, 받은 이름, A에게만 보내기를 멈춤(죽은 서버 흉내), 정상 종료 | 연결 경고 → 20초 뒤 `TIMED OUT`으로 메뉴 | 나갔다 다시 참가, 정상 종료 시 바로 `LOST`로 메뉴 |
 
 ## 새 도구 만들기

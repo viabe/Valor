@@ -119,6 +119,20 @@ namespace ValorMatchRules
 	{
 		return RoundNumber == 1 || RoundNumber == RoundsPerHalf + 1;
 	}
+
+	bool ShouldKeepDisconnectedPlayer(int32 RoundNumber, EValorRoundPhase Phase)
+	{
+		if (Phase == EValorRoundPhase::WaitingToStart || Phase == EValorRoundPhase::MatchEnd)
+		{
+			return false;
+		}
+		return Phase == EValorRoundPhase::AgentSelect || RoundNumber > 0;
+	}
+
+	bool ShouldKeepLoadoutOnLeave(EValorRoundPhase Phase)
+	{
+		return Phase == EValorRoundPhase::BuyPhase;
+	}
 }
 
 namespace ValorSpikeRules

@@ -129,6 +129,14 @@ namespace ValorMatchRules
 
 	// 이 라운드 시작에 경제를 초기화하는가(1라운드, 후반 첫 라운드). 초기화하면 크레딧이 시작값이 되고 들고 있던 장비도 없어진다.
 	VALOR_API bool IsEconomyResetRound(int32 RoundNumber, int32 RoundsPerHalf = 12);
+
+	// 재접속(7-2): 지금 나간 사람의 자리(경기 기록)를 남겨 두는가. 경기가 진행 중일 때(요원 선택 ~ 마지막 라운드)만.
+	// 경기 전 대기실과 경기 끝 결과 화면(곧 대기실로 돌아가 기록을 지운다)에서는 남기지 않는다.
+	VALOR_API bool ShouldKeepDisconnectedPlayer(int32 RoundNumber, EValorRoundPhase Phase);
+
+	// 재접속: 나간 사람의 장비(총·실드·이번 라운드 구매)를 남겨 두는가. 구매 단계에 나갔을 때만.
+	// 교전 중에 나가면 캐릭터가 사라지며 장비도 없어진다(죽은 것과 같다).
+	VALOR_API bool ShouldKeepLoadoutOnLeave(EValorRoundPhase Phase);
 }
 
 // 스파이크 설치·해체 진행 계산(서버 스파이크와 테스트가 같이 쓴다). 값은 발로란트 기준: 설치 4초, 해체 7초(절반 3.5초 지점 저장).

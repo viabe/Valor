@@ -177,12 +177,18 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 		return;
 	}
 
-	const EValorTeam Team = PickTeamForNewPlayer(CountPlayers(EValorTeam::TeamA), CountPlayers(EValorTeam::TeamB));
-	PlayerState->SetTeam(Team);
-	PlayerState->SetCredits(RoundNumber > 0 && ValorMatchRules::IsOvertimeRound(RoundNumber, RoundsPerHalf) ? OvertimeCredits : ValorMatchEconomy::GetEconomyResetCredits(GetValorGameState(), StartingCredits));
-	EnsureAgent(*PlayerState);
-	RefreshAbilityChargesForRound(*PlayerState, true);
-	UE_LOG(LogValorMatch, Log, TEXT("%s 접속 → %s"), *PlayerState->GetPlayerName(), Team == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"));
+	// 경기 중에 나갔던 사람이면 팀·요원·크레딧·기록을 되돌린다. 처음 온 사람은 인원이 적은 팀(나간 사람의 자리도 센다).
+	const bool bRestored = RestoreDisconnectedPlayer(*PlayerState);
+	if (!bRestored)
+	{
+		const EValorTeam NewTeam = PickTeamForNewPlayer(CountTeamSlots(EValorTeam::TeamA), CountTeamSlots(EValorTeam::TeamB));
+		PlayerState->SetTeam(NewTeam);
+		PlayerState->SetCredits(RoundNumber > 0 && ValorMatchRules::IsOvertimeRound(RoundNumber, RoundsPerHalf) ? OvertimeCredits : ValorMatchEconomy::GetEconomyResetCredits(GetValorGameState(), StartingCredits));
+		EnsureAgent(*PlayerState);
+		RefreshAbilityChargesForRound(*PlayerState, true);
+	}
+	const EValorTeam Team = PlayerState->GetTeam();
+	UE_LOG(LogValorMatch, Log, TEXT("%s %s → %s"), *PlayerState->GetPlayerName(), bRestored ? TEXT("재접속") : TEXT("접속"), Team == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"));
 
 	// 첫 플레이어가 들어오면 잠시(다른 접속을 기다리는 시간) 뒤 첫 라운드를 시작한다.
 	if (!bMatchScheduled)
@@ -199,8 +205,14 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 		RebuildSpawnBases();
 		const AValorGameState* ValorGameState = GetValorGameState();
 		const EValorTeamSide Side = ValorGameState ? ValorGameState->GetSideOfTeam(Team) : EValorTeamSide::Attack;
-		SpawnForRound(NewPlayer, CountPlayers(Team) - 1, false);
+		// 구매 단계에 나갔다 돌아온 사람은 남겨 둔 장비(CarriedLoadout)를 그대로 받는다. 처음 온 사람은 가져갈 장비가 없다.
+		SpawnForRound(NewPlayer, CountPlayers(Team) - 1, true);
 		UE_LOG(LogValorMatch, Log, TEXT("  %s 스폰에 세움"), Side == EValorTeamSide::Attack ? TEXT("공격") : TEXT("수비"));
+		if (CurrentPhase == EValorRoundPhase::BuyPhase)
+		{
+			// 이번 라운드 전멸 판정에 넣는다(혼자 남은 팀원이 구매 단계에 나갔다 돌아온 경우 등).
+			(Team == EValorTeam::TeamA ? bTeamAHadPlayers : bTeamBHadPlayers) = true;
+		}
 	}
 }
 
@@ -213,6 +225,12 @@ bool AValorMatchGameMode::PlayerCanRestart_Implementation(APlayerController* Pla
 void AValorMatchGameMode::Logout(AController* Exiting)
 {
 	Super::Logout(Exiting);
+
+	// 경기 중이면 자리를 남겨 둔다(팀을 지우기 전에 복사한다).
+	if (Exiting)
+	{
+		SaveDisconnectedPlayer(*Exiting);
+	}
 
 	// 나간 사람의 팀이 그 사람만 남아 있었다면 전멸로 끝난다. 나간 컨트롤러는 다음 프레임에 목록에서 빠지므로 바로 세지 않는다.
 	if (AValorPlayerState* PlayerState = Exiting ? Exiting->GetPlayerState<AValorPlayerState>() : nullptr)
@@ -242,6 +260,172 @@ void AValorMatchGameMode::HandlePlayerLeft()
 	if (bMatchScheduled && GetNumPlayers() == 0)
 	{
 		ReturnToWaiting(TEXT("사람이 모두 나감"));
+	}
+}
+
+// ======================================================================================
+// 재접속(7-2)
+// ======================================================================================
+
+void AValorMatchGameMode::SaveDisconnectedPlayer(AController& Exiting)
+{
+	AValorPlayerState* PlayerState = Exiting.GetPlayerState<AValorPlayerState>();
+	AGameStateBase* BaseGameState = GameState;
+	UWorld* World = GetWorld();
+	if (!PlayerState || !BaseGameState || !World || World->bIsTearingDown || PlayerState->IsABot() || PlayerState->GetTeam() == EValorTeam::None)
+	{
+		return;
+	}
+	if (!ValorMatchRules::ShouldKeepDisconnectedPlayer(RoundNumber, CurrentPhase))
+	{
+		return;
+	}
+	// 같은 사람을 알아보는 열쇠는 온라인 ID다(Null 서브시스템도 클라 프로세스마다 ID를 준다). 없으면 남기지 않는다.
+	const FUniqueNetIdRepl& UniqueId = PlayerState->GetUniqueId();
+	if (!UniqueId.IsValid())
+	{
+		UE_LOG(LogValorMatch, Warning, TEXT("%s: 온라인 ID가 없어 재접속 자리를 남기지 않습니다"), *PlayerState->GetPlayerName());
+		return;
+	}
+
+	// 장비: 구매 단계에 나가면 지금 장비와 이번 라운드 구매를 남긴다(돌아오면 그대로 받고, 되팔 수도 있다). 그 밖에는 캐릭터와 함께 없어진다.
+	// 장비는 캐릭터를 치우기 직전에 HandlePawnLeavingGame이 CarriedLoadout에 적어 두었다(여기서는 캐릭터가 이미 없다).
+	if (!ValorMatchRules::ShouldKeepLoadoutOnLeave(CurrentPhase) || !PlayerState->CarriedLoadout.bValid)
+	{
+		PlayerState->CarriedLoadout = FValorCarriedLoadout();
+		PlayerState->ClearRoundPurchases();
+	}
+
+	// 같은 ID의 옛 기록이 남아 있으면(드물다) 새 것으로 바꾼다.
+	for (int32 Index = DisconnectedPlayers.Num() - 1; Index >= 0; --Index)
+	{
+		AValorPlayerState* Old = DisconnectedPlayers[Index];
+		if (!Old || Old->GetUniqueId() == UniqueId)
+		{
+			if (Old)
+			{
+				Old->SetUniqueId(FUniqueNetIdRepl());
+				Old->Destroy();
+			}
+			DisconnectedPlayers.RemoveAt(Index);
+		}
+	}
+
+	// 엔진 AGameMode의 비활성 PlayerState와 같은 방법: 복사본을 만들어 점수판 목록에서 빼고 복제하지 않는다.
+	AValorPlayerState* Saved = Cast<AValorPlayerState>(PlayerState->Duplicate());
+	if (!Saved)
+	{
+		return;
+	}
+	BaseGameState->RemovePlayerState(Saved);
+	Saved->SetReplicates(false);
+	Saved->SetIsInactive(true);
+	DisconnectedPlayers.Add(Saved);
+	UE_LOG(LogValorMatch, Log, TEXT("%s 나감: 자리를 남겨 둠(라운드 %d, 크레딧 %d, 장비 %s)"), *Saved->GetPlayerName(), RoundNumber, Saved->GetCredits(),
+		Saved->CarriedLoadout.bValid ? TEXT("남김") : TEXT("없음"));
+}
+
+void AValorMatchGameMode::HandlePawnLeavingGame(AController& Leaving)
+{
+	AValorPlayerState* PlayerState = Leaving.GetPlayerState<AValorPlayerState>();
+	const AValorCharacter* Character = Cast<AValorCharacter>(Leaving.GetPawn());
+	if (PlayerState && Character && Character->IsAlive() && ValorMatchRules::ShouldKeepLoadoutOnLeave(CurrentPhase))
+	{
+		PlayerState->CarriedLoadout = CaptureLoadout(*Character);
+	}
+}
+
+bool AValorMatchGameMode::RestoreDisconnectedPlayer(AValorPlayerState& PlayerState)
+{
+	const FUniqueNetIdRepl& UniqueId = PlayerState.GetUniqueId();
+	if (!UniqueId.IsValid())
+	{
+		return false;
+	}
+	const int32 Index = DisconnectedPlayers.IndexOfByPredicate([&UniqueId](const AValorPlayerState* Saved) { return Saved && Saved->GetUniqueId() == UniqueId; });
+	if (Index == INDEX_NONE)
+	{
+		return false;
+	}
+
+	AValorPlayerState* Saved = DisconnectedPlayers[Index];
+	DisconnectedPlayers.RemoveAt(Index);
+	Saved->CopyMatchRecordTo(PlayerState);
+	// 이름은 클라가 곧 보내지만, 그 전에도 점수판에 원래 이름이 보이도록.
+	PlayerState.SetPlayerName(Saved->GetPlayerName());
+	Saved->SetUniqueId(FUniqueNetIdRepl());
+	Saved->Destroy();
+
+	// 요원: 그사이 같은 팀이 그 요원을 확정했으면 비운다. 요원 선택이 끝난 뒤라면 남은 요원으로 확정한다.
+	const UClass* AgentBefore = PlayerState.GetAgentClass();
+	if (AgentBefore && GetAgentsLockedByTeam(PlayerState.GetTeam(), &PlayerState).Contains(AgentBefore))
+	{
+		PlayerState.SetAgentClass(nullptr);
+		PlayerState.SetAgentLocked(false);
+	}
+	if (CurrentPhase != EValorRoundPhase::AgentSelect && !PlayerState.IsAgentLocked())
+	{
+		LockFallbackAgent(PlayerState);
+	}
+	EnsureAgent(PlayerState);
+	if (PlayerState.GetAgentClass() != AgentBefore)
+	{
+		RefreshAbilityChargesForRound(PlayerState, true);
+	}
+
+	UE_LOG(LogValorMatch, Log, TEXT("%s 재접속: 기록을 되돌림(크레딧 %d, %d/%d/%d, 궁극기 %d, 장비 %s)"), *PlayerState.GetPlayerName(), PlayerState.GetCredits(), PlayerState.GetKills(),
+		PlayerState.GetDeaths(), PlayerState.GetAssists(), PlayerState.GetUltimatePoints(), PlayerState.CarriedLoadout.bValid ? TEXT("있음") : TEXT("없음"));
+	return true;
+}
+
+void AValorMatchGameMode::ClearDisconnectedPlayers()
+{
+	for (AValorPlayerState* Saved : DisconnectedPlayers)
+	{
+		if (Saved)
+		{
+			// 세션 등록을 지우지 않도록 ID를 먼저 비운다(엔진 AGameMode와 같다).
+			Saved->SetUniqueId(FUniqueNetIdRepl());
+			Saved->Destroy();
+		}
+	}
+	DisconnectedPlayers.Reset();
+}
+
+const AValorPlayerState* AValorMatchGameMode::FindDisconnectedPlayer(const FString& PlayerName) const
+{
+	for (const AValorPlayerState* Saved : DisconnectedPlayers)
+	{
+		if (Saved && Saved->GetPlayerName() == PlayerName)
+		{
+			return Saved;
+		}
+	}
+	return nullptr;
+}
+
+int32 AValorMatchGameMode::CountTeamSlots(EValorTeam Team) const
+{
+	int32 Slots = CountPlayers(Team);
+	for (const AValorPlayerState* Saved : DisconnectedPlayers)
+	{
+		Slots += Saved && Saved->GetTeam() == Team ? 1 : 0;
+	}
+	return Slots;
+}
+
+void AValorMatchGameMode::PrepareStateForRound(AValorPlayerState& PlayerState, bool bEconomyReset, bool bOvertime) const
+{
+	PlayerState.ClearRoundPurchases();
+	EnsureAgent(PlayerState);
+	RefreshAbilityChargesForRound(PlayerState, bEconomyReset);
+	if (bEconomyReset)
+	{
+		PlayerState.SetCredits(ValorMatchEconomy::GetEconomyResetCredits(GetValorGameState(), StartingCredits));
+	}
+	else if (bOvertime)
+	{
+		PlayerState.SetCredits(OvertimeCredits);
 	}
 }
 
@@ -303,7 +487,7 @@ void AValorMatchGameMode::AddBot(EValorTeam Team)
 
 	if (Team == EValorTeam::None)
 	{
-		Team = PickTeamForNewPlayer(CountPlayers(EValorTeam::TeamA), CountPlayers(EValorTeam::TeamB));
+		Team = PickTeamForNewPlayer(CountTeamSlots(EValorTeam::TeamA), CountTeamSlots(EValorTeam::TeamB));
 	}
 	PlayerState->SetIsABot(true);
 	PlayerState->SetPlayerName(FString::Printf(TEXT("Bot %d"), ++BotCount));
@@ -472,20 +656,23 @@ void AValorMatchGameMode::BeginRound()
 	for (AController* Controller : Controllers)
 	{
 		AValorPlayerState* PlayerState = Controller->GetPlayerState<AValorPlayerState>();
-		PlayerState->ClearRoundPurchases();
-		EnsureAgent(*PlayerState);
-		RefreshAbilityChargesForRound(*PlayerState, bEconomyReset);
-		if (bEconomyReset)
-		{
-			PlayerState->SetCredits(ValorMatchEconomy::GetEconomyResetCredits(GetValorGameState(), StartingCredits));
-		}
-		else if (bOvertime)
-		{
-			PlayerState->SetCredits(OvertimeCredits);
-		}
+		PrepareStateForRound(*PlayerState, bEconomyReset, bOvertime);
 
 		const bool bAttacker = PlayerState->GetTeam() == AttackingTeam;
 		SpawnForRound(Controller, bAttacker ? AttackIndex++ : DefenseIndex++, !bEconomyReset);
+	}
+
+	// 나가 있는 사람도 같은 경제를 따른다(후반 초기화·연장전 크레딧). 경제 초기화면 남겨 둔 장비도 없어진다.
+	for (AValorPlayerState* Disconnected : DisconnectedPlayers)
+	{
+		if (Disconnected)
+		{
+			PrepareStateForRound(*Disconnected, bEconomyReset, bOvertime);
+			if (bEconomyReset)
+			{
+				Disconnected->CarriedLoadout = FValorCarriedLoadout();
+			}
+		}
 	}
 
 	bTeamAHadPlayers = CountPlayers(EValorTeam::TeamA) > 0;
@@ -550,6 +737,15 @@ void AValorMatchGameMode::EndRound(EValorTeam Winner, EValorRoundEndReason Reaso
 		const bool bWon = PlayerState->GetTeam() == Winner;
 		PlayerState->AddCredits(ValorMatchRules::ComputeRoundReward(bWon, bWon ? 0 : LoserStreak));
 	}
+	// 나가 있는 사람도 팀의 라운드 보상을 받는다(돌아왔을 때 팀 경제와 맞도록).
+	for (AValorPlayerState* Disconnected : DisconnectedPlayers)
+	{
+		if (Disconnected)
+		{
+			const bool bWon = Disconnected->GetTeam() == Winner;
+			Disconnected->AddCredits(ValorMatchRules::ComputeRoundReward(bWon, bWon ? 0 : LoserStreak));
+		}
+	}
 
 	ValorGameState->SetTeamScores(ScoreA, ScoreB);
 	ValorGameState->SetRoundResult(Winner, Reason);
@@ -572,6 +768,7 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 {
 	UWorld* World = GetWorld();
 	GetWorldTimerManager().ClearTimer(PhaseTimerHandle);
+	ClearDisconnectedPlayers();
 	RoundNumber = 0;
 	ScoreA = 0;
 	ScoreB = 0;
@@ -643,6 +840,7 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 
 void AValorMatchGameMode::ResetMatch()
 {
+	ClearDisconnectedPlayers();
 	RoundNumber = 0;
 	ScoreA = 0;
 	ScoreB = 0;
@@ -846,6 +1044,25 @@ FTransform AValorMatchGameMode::FindSpawnTransform(EValorTeamSide Side, int32 In
 	return Base;
 }
 
+FValorCarriedLoadout AValorMatchGameMode::CaptureLoadout(const AValorCharacter& Character)
+{
+	FValorCarriedLoadout Carried;
+	if (const UValorCombatComponent* CombatComponent = Character.GetCombatComponent())
+	{
+		const AValorWeaponBase* Primary = CombatComponent->GetWeaponInSlot(EValorWeaponSlot::Primary);
+		const AValorWeaponBase* Secondary = CombatComponent->GetWeaponInSlot(EValorWeaponSlot::Secondary);
+		Carried.PrimaryClass = Primary ? Primary->GetClass() : nullptr;
+		Carried.SecondaryClass = Secondary ? Secondary->GetClass() : nullptr;
+	}
+	if (const UAbilitySystemComponent* AbilitySystemComponent = Character.GetAbilitySystemComponent())
+	{
+		Carried.Shield = AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetShieldAttribute());
+		Carried.MaxShield = AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetMaxShieldAttribute());
+	}
+	Carried.bValid = true;
+	return Carried;
+}
+
 void AValorMatchGameMode::SpawnForRound(AController* Controller, int32 IndexInSide, bool bKeepLoadout)
 {
 	AValorPlayerState* PlayerState = Controller ? Controller->GetPlayerState<AValorPlayerState>() : nullptr;
@@ -856,25 +1073,17 @@ void AValorMatchGameMode::SpawnForRound(AController* Controller, int32 IndexInSi
 	}
 
 	// 살아남은 캐릭터의 장비를 기록해 두고(새 캐릭터에 SetPlayerDefaults가 다시 지급) 옛 캐릭터는 치운다.
-	PlayerState->CarriedLoadout = FValorCarriedLoadout();
-	if (AValorCharacter* OldCharacter = Cast<AValorCharacter>(Controller->GetPawn()))
+	// 캐릭터가 없으면(관전하던 재접속자) 남겨 둔 장비를 그대로 쓴다. 가져가지 않는 라운드(경제 초기화)면 버린다.
+	AValorCharacter* OldCharacter = Cast<AValorCharacter>(Controller->GetPawn());
+	if (OldCharacter || !bKeepLoadout)
+	{
+		PlayerState->CarriedLoadout = FValorCarriedLoadout();
+	}
+	if (OldCharacter)
 	{
 		if (bKeepLoadout && OldCharacter->IsAlive())
 		{
-			FValorCarriedLoadout& Carried = PlayerState->CarriedLoadout;
-			if (const UValorCombatComponent* CombatComponent = OldCharacter->GetCombatComponent())
-			{
-				const AValorWeaponBase* Primary = CombatComponent->GetWeaponInSlot(EValorWeaponSlot::Primary);
-				const AValorWeaponBase* Secondary = CombatComponent->GetWeaponInSlot(EValorWeaponSlot::Secondary);
-				Carried.PrimaryClass = Primary ? Primary->GetClass() : nullptr;
-				Carried.SecondaryClass = Secondary ? Secondary->GetClass() : nullptr;
-			}
-			if (const UAbilitySystemComponent* AbilitySystemComponent = OldCharacter->GetAbilitySystemComponent())
-			{
-				Carried.Shield = AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetShieldAttribute());
-				Carried.MaxShield = AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetMaxShieldAttribute());
-			}
-			Carried.bValid = true;
+			PlayerState->CarriedLoadout = CaptureLoadout(*OldCharacter);
 		}
 
 		Controller->UnPossess();
@@ -1399,6 +1608,14 @@ TArray<const UClass*> AValorMatchGameMode::GetAgentsLockedByTeam(EValorTeam Team
 		if (PlayerState && PlayerState != Except && PlayerState->GetTeam() == Team && PlayerState->IsAgentLocked() && PlayerState->GetAgentClass())
 		{
 			Taken.Add(PlayerState->GetAgentClass());
+		}
+	}
+	// 나가 있는 사람의 요원도 그 사람 몫이다(돌아오면 그 요원으로 계속한다).
+	for (const AValorPlayerState* Disconnected : DisconnectedPlayers)
+	{
+		if (Disconnected && Disconnected != Except && Disconnected->GetTeam() == Team && Disconnected->IsAgentLocked() && Disconnected->GetAgentClass())
+		{
+			Taken.Add(Disconnected->GetAgentClass());
 		}
 	}
 	return Taken;

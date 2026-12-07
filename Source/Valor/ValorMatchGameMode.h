@@ -76,6 +76,14 @@ public:
 	EValorBotBehavior GetBotBehavior() const { return BotBehavior; }
 	EValorBotSkill GetBotSkill() const { return BotSkill; }
 
+	// === 재접속(7-2) ===
+	// 경기 중에 나간 사람의 자리(경기 기록)를 경기가 끝날 때까지 남겨 둔다. 같은 온라인 ID로 다시 들어오면 되돌린다.
+	// 확인용(도구): 보관 중인 사람 수, 이름으로 찾기.
+	int32 GetDisconnectedPlayerCount() const { return DisconnectedPlayers.Num(); }
+	const AValorPlayerState* FindDisconnectedPlayer(const FString& PlayerName) const;
+	// 접속이 끊겨 캐릭터를 치우기 직전(AValorPlayerController::PawnLeavingGame). 구매 단계면 지금 장비를 남길 수 있게 기록한다.
+	void HandlePawnLeavingGame(AController& Leaving);
+
 	// === 스파이크(서버, AValorSpike가 부른다) ===
 	// 설치: 교전 → 설치 단계(폭발까지 SpikeDetonationSeconds), 공격 팀 전원 +PlantBonus.
 	void HandleSpikePlanted(class AValorCharacter* Planter);
@@ -220,6 +228,16 @@ private:
 	void ReturnToWaiting(const TCHAR* Reason);
 	// 누가 나간 다음 프레임(나간 컨트롤러가 목록에서 빠진 뒤): 사람이 아무도 없으면 경기를 접는다.
 	void HandlePlayerLeft();
+
+	// 재접속(7-2): 나가는 사람의 기록을 보관용 PlayerState(복제하지 않음, 점수판 목록 밖)로 남긴다.
+	void SaveDisconnectedPlayer(AController& Exiting);
+	// 같은 온라인 ID의 보관 기록이 있으면 새 PlayerState로 되돌리고 true.
+	bool RestoreDisconnectedPlayer(AValorPlayerState& PlayerState);
+	void ClearDisconnectedPlayers();
+	// 팀 자리 수: 접속 중인 사람 + 그 팀의 보관 기록(나간 사람의 자리를 새로 온 사람이 채우지 않는다).
+	int32 CountTeamSlots(EValorTeam Team) const;
+	// 라운드 시작 준비(구매 기록 지우기, 스킬 충전, 경제 초기화·연장전 크레딧). 접속 중인 사람과 보관 기록이 같이 쓴다.
+	void PrepareStateForRound(AValorPlayerState& PlayerState, bool bEconomyReset, bool bOvertime) const;
 	void CheckElimination();
 	bool IsRoundLive() const { return CurrentPhase == EValorRoundPhase::Combat || CurrentPhase == EValorRoundPhase::SpikePlanted; }
 
@@ -241,6 +259,8 @@ private:
 	void RebuildSpawnBases();
 	FTransform FindSpawnTransform(EValorTeamSide Side, int32 IndexInSide) const;
 	void SpawnForRound(AController* Controller, int32 IndexInSide, bool bKeepLoadout);
+	// 캐릭터가 지금 가진 장비(주·보조무기, 실드).
+	static struct FValorCarriedLoadout CaptureLoadout(const class AValorCharacter& Character);
 
 	// 상점 공통 검사: 구매 단계 + 살아 있는 캐릭터 + PlayerState.
 	bool GetBuyContext(AController* Buyer, class AValorCharacter*& OutCharacter, AValorPlayerState*& OutPlayerState) const;
@@ -262,6 +282,10 @@ private:
 
 	TArray<FTransform> AttackSpawnBases;
 	TArray<FTransform> DefenseSpawnBases;
+
+	// 재접속(7-2): 경기 중에 나간 사람의 기록. 경기를 접거나 새 경기를 시작하면 지운다.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AValorPlayerState>> DisconnectedPlayers;
 
 	int32 BotCount = 0;
 	EValorBotBehavior BotBehavior = EValorBotBehavior::Idle;

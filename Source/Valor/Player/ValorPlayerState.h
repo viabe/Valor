@@ -140,6 +140,13 @@ public:
 	bool IsAgentLocked() const { return bAgentLocked; }
 	void SetAgentLocked(bool bLocked);
 
+	// === 재접속(7-2) ===
+	// 경기 기록(전적·팀·크레딧·이번 라운드 구매·가져갈 장비·요원·스킬 충전·궁극기)을 다른 PlayerState로 옮긴다. 서버 전용.
+	// 나갈 때 보관용 사본을 만들고(Duplicate → CopyProperties), 같은 사람이 다시 들어오면 새 PlayerState로 되돌린다.
+	void CopyMatchRecordTo(AValorPlayerState& Target) const;
+
+	virtual void CopyProperties(APlayerState* PlayerState) override;
+
 protected:
 	// 서버에서 복제 값이 바뀌었을 때 부른다: 1초 주기를 기다리지 않고 다음 네트워크 틱에 보낸다.
 	void NotifyReplicatedStateChanged();

@@ -314,6 +314,8 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	// 접속이 끊겨 캐릭터를 치우기 직전(서버). 재접속(7-2)용으로 경기 모드가 지금 장비를 기록한다(Logout은 캐릭터를 치운 뒤에 불린다).
+	virtual void PawnLeavingGame() override;
 	virtual void AcknowledgePossession(APawn* InPawn) override;
 
 	// 명중 확인음(선택). 비워 두면 소리 없이 히트마커만 그린다. 발로란트처럼 헤드샷은 따로 구분할 수 있다.

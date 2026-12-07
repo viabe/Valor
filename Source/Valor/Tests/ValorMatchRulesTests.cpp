@@ -56,6 +56,17 @@ bool FValorMatchSidesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("13라운드 경제 초기화"), ValorMatchRules::IsEconomyResetRound(13));
 	TestFalse(TEXT("2라운드는 초기화 아님"), ValorMatchRules::IsEconomyResetRound(2));
 	TestFalse(TEXT("25라운드는 초기화 아님(연장은 크레딧만 5000)"), ValorMatchRules::IsEconomyResetRound(25));
+
+	// 재접속: 경기 중에만 자리를 남기고, 장비는 구매 단계에 나갔을 때만 남긴다.
+	TestFalse(TEXT("경기 전 대기실은 자리를 남기지 않음"), ValorMatchRules::ShouldKeepDisconnectedPlayer(0, EValorRoundPhase::WaitingToStart));
+	TestTrue(TEXT("요원 선택(0라운드)은 남김"), ValorMatchRules::ShouldKeepDisconnectedPlayer(0, EValorRoundPhase::AgentSelect));
+	TestTrue(TEXT("구매 단계는 남김"), ValorMatchRules::ShouldKeepDisconnectedPlayer(3, EValorRoundPhase::BuyPhase));
+	TestTrue(TEXT("교전은 남김"), ValorMatchRules::ShouldKeepDisconnectedPlayer(3, EValorRoundPhase::Combat));
+	TestTrue(TEXT("라운드 끝은 남김"), ValorMatchRules::ShouldKeepDisconnectedPlayer(3, EValorRoundPhase::RoundEnd));
+	TestFalse(TEXT("경기 끝은 남기지 않음"), ValorMatchRules::ShouldKeepDisconnectedPlayer(13, EValorRoundPhase::MatchEnd));
+	TestTrue(TEXT("구매 단계에 나가면 장비를 남김"), ValorMatchRules::ShouldKeepLoadoutOnLeave(EValorRoundPhase::BuyPhase));
+	TestFalse(TEXT("교전 중에 나가면 장비 없음"), ValorMatchRules::ShouldKeepLoadoutOnLeave(EValorRoundPhase::Combat));
+	TestFalse(TEXT("설치 뒤에 나가면 장비 없음"), ValorMatchRules::ShouldKeepLoadoutOnLeave(EValorRoundPhase::SpikePlanted));
 	return true;
 }
 

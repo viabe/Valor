@@ -61,6 +61,39 @@ void AValorPlayerState::AddDeath()
 	NotifyReplicatedStateChanged();
 }
 
+void AValorPlayerState::CopyMatchRecordTo(AValorPlayerState& Target) const
+{
+	if (!Target.HasAuthority())
+	{
+		return;
+	}
+
+	Target.Kills = Kills;
+	Target.Deaths = Deaths;
+	Target.HeadshotKills = HeadshotKills;
+	Target.Assists = Assists;
+	Target.CombatScore = CombatScore;
+	Target.RoundKills = RoundKills;
+	Target.Team = Team;
+	Target.Credits = Credits;
+	Target.RoundPurchases = RoundPurchases;
+	Target.CarriedLoadout = CarriedLoadout;
+	Target.AgentClass = AgentClass;
+	Target.AbilityCharges = AbilityCharges;
+	Target.UltimatePoints = UltimatePoints;
+	Target.bAgentLocked = bAgentLocked;
+	Target.NotifyReplicatedStateChanged();
+}
+
+void AValorPlayerState::CopyProperties(APlayerState* PlayerState)
+{
+	Super::CopyProperties(PlayerState);
+	if (AValorPlayerState* ValorPlayerState = Cast<AValorPlayerState>(PlayerState))
+	{
+		CopyMatchRecordTo(*ValorPlayerState);
+	}
+}
+
 void AValorPlayerState::ResetScore()
 {
 	if (!HasAuthority())

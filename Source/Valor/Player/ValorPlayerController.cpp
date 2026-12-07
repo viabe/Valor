@@ -38,6 +38,15 @@ bool AValorPlayerController::UsesRawMouseLook()
 	return CVarValorRawMouseLook.GetValueOnGameThread() > 0;
 }
 
+void AValorPlayerController::PawnLeavingGame()
+{
+	if (AValorMatchGameMode* MatchGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AValorMatchGameMode>() : nullptr)
+	{
+		MatchGameMode->HandlePawnLeavingGame(*this);
+	}
+	Super::PawnLeavingGame();
+}
+
 void AValorPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
