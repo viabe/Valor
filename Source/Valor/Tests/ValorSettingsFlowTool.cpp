@@ -94,10 +94,12 @@ namespace ValorSettingsFlowTool
 				}
 				SavedControls = Settings.GetControls();
 				SavedCrosshair = Settings.GetCrosshair();
+				SavedKeyBindings = Settings.GetKeyBindings();
 				bSnapshotTaken = true;
 				bSectionExisted = GConfig->DoesSectionExist(SettingsSection, *GGameUserSettingsIni);
 				Settings.ResetControls();
 				Settings.ResetCrosshair();
+				Settings.ResetKeyBindings();
 				Settings.Save();
 				Test->AddInfo(FString::Printf(TEXT("SETTINGS weapon=%s file=%s"), *GetNameSafe(Combat->GetEquippedWeapon()), *UValorUserSettings::GetSaveFilePath()));
 
@@ -392,6 +394,7 @@ namespace ValorSettingsFlowTool
 			UValorUserSettings& Settings = UValorUserSettings::Get();
 			Settings.EditControls() = SavedControls;
 			Settings.EditCrosshair() = SavedCrosshair;
+			Settings.SetKeyBindings(SavedKeyBindings);
 			if (bSectionExisted)
 			{
 				Settings.Save();
@@ -418,6 +421,7 @@ namespace ValorSettingsFlowTool
 		static constexpr const TCHAR* SettingsSection = TEXT("/Script/Valor.ValorUserSettings");
 		FValorControlSettings SavedControls;
 		FValorCrosshairSettings SavedCrosshair;
+		FValorKeyBindings SavedKeyBindings;
 	};
 }
 

@@ -22,7 +22,8 @@ namespace ValorSettingsMenu
 		Header,
 		Float,
 		Bool,
-		Color
+		Color,
+		Key
 	};
 
 	using FFloatRef = float& (*)(UValorUserSettings&);
@@ -47,6 +48,8 @@ namespace ValorSettingsMenu
 		FBoolRef BoolRef = nullptr;
 		const TCHAR* TrueLabel = TEXT("ON");
 		const TCHAR* FalseLabel = TEXT("OFF");
+
+		EValorKeyAction KeyAction = EValorKeyAction::Count;
 	};
 
 	FItem MakeHeader(const TCHAR* Label)
@@ -99,6 +102,19 @@ namespace ValorSettingsMenu
 		Item.Type = EItemType::Color;
 		return Item;
 	}
+
+	// 키 한 줄: 동작 이름 + 지금 키 버튼(누르면 다음 키를 기다린다). 클릭 영역은 Set_Key_<동작 저장 이름>.
+	FItem MakeKey(EValorKeyAction Action)
+	{
+		FItem Item;
+		Item.Id = ValorKeyBindingRules::GetActionId(Action);
+		Item.Label = ValorKeyBindingRules::GetActionLabel(Action);
+		Item.Type = EItemType::Key;
+		Item.KeyAction = Action;
+		return Item;
+	}
+
+	constexpr int32 NumTabs = 3;
 
 	using FColumns = TArray<TArray<FItem>>;
 
@@ -156,12 +172,53 @@ namespace ValorSettingsMenu
 				MakeBool(TEXT("OuterFire"), TEXT("FIRING ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Outer.bFiringError; }),
 			}};
 
-		return Tab == 1 ? Crosshair : Controls;
+		// 2: 키. 이동 / 무기 / 스킬·화면 세 열(EValorKeyAction 순서). 설정 창 Esc·F10은 고정이라 없다.
+		static const FColumns Keys = {
+			{
+				MakeHeader(TEXT("MOVEMENT")),
+				MakeKey(EValorKeyAction::MoveForward),
+				MakeKey(EValorKeyAction::MoveBackward),
+				MakeKey(EValorKeyAction::MoveLeft),
+				MakeKey(EValorKeyAction::MoveRight),
+				MakeKey(EValorKeyAction::Walk),
+				MakeKey(EValorKeyAction::Crouch),
+				MakeKey(EValorKeyAction::Jump),
+			},
+			{
+				MakeHeader(TEXT("COMBAT")),
+				MakeKey(EValorKeyAction::Fire),
+				MakeKey(EValorKeyAction::AimDownSights),
+				MakeKey(EValorKeyAction::Reload),
+				MakeKey(EValorKeyAction::Interact),
+				MakeKey(EValorKeyAction::EquipPrimary),
+				MakeKey(EValorKeyAction::EquipSecondary),
+				MakeKey(EValorKeyAction::EquipMelee),
+				MakeKey(EValorKeyAction::UseSpike),
+				MakeKey(EValorKeyAction::DropWeapon),
+				MakeKey(EValorKeyAction::NextWeapon),
+				MakeKey(EValorKeyAction::PreviousWeapon),
+			},
+			{
+				MakeHeader(TEXT("ABILITIES / INTERFACE")),
+				MakeKey(EValorKeyAction::Ability1),
+				MakeKey(EValorKeyAction::Ability2),
+				MakeKey(EValorKeyAction::Signature),
+				MakeKey(EValorKeyAction::Ultimate),
+				MakeKey(EValorKeyAction::BuyMenu),
+				MakeKey(EValorKeyAction::Scoreboard),
+			}};
+
+		switch (Tab)
+		{
+		case 1: return Crosshair;
+		case 2: return Keys;
+		default: return Controls;
+		}
 	}
 
 	const FItem* FindItem(FName Id)
 	{
-		for (int32 Tab = 0; Tab < 2; ++Tab)
+		for (int32 Tab = 0; Tab < NumTabs; ++Tab)
 		{
 			for (const TArray<FItem>& Column : GetColumns(Tab))
 			{
@@ -244,7 +301,9 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 
 	if (Target == TEXT("Tab"))
 	{
-		ValorController->SettingsTab = FMath::Clamp(FCString::Atoi(*Action), 0, 1);
+		ValorController->SettingsTab = FMath::Clamp(FCString::Atoi(*Action), 0, NumTabs - 1);
+		ValorController->CancelKeyCapture();
+		ValorController->KeyBindMessage.Reset();
 		return true;
 	}
 	if (Target == TEXT("Close"))
@@ -278,6 +337,12 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		{
 			Settings.ResetCrosshair();
 		}
+		else if (ValorController->SettingsTab == 2)
+		{
+			ValorController->CancelKeyCapture();
+			Settings.ResetKeyBindings();
+			ValorController->KeyBindMessage = TEXT("ALL KEYS RESET TO DEFAULT");
+		}
 		else
 		{
 			Settings.ResetControls();
@@ -293,6 +358,18 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		{
 			Settings.EditCrosshair().Color = Presets[Index];
 			Settings.Save();
+		}
+		return true;
+	}
+
+	if (Target == TEXT("Key"))
+	{
+		// 키 버튼: 다음에 누른 키를 묶는다(컨트롤러 InputKey). 기다리는 중인 버튼을 다시 누르면... 그 클릭(LMB)이 키로 묶이므로
+		// 여기까지 오지 않는다. 그래서 취소는 Esc다.
+		const EValorKeyAction KeyAction = ValorKeyBindingRules::FindActionById(FName(*Action));
+		if (KeyAction != EValorKeyAction::Count)
+		{
+			ValorController->BeginKeyCapture(KeyAction);
 		}
 		return true;
 	}
@@ -343,7 +420,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	}
 
 	UValorUserSettings& Settings = UValorUserSettings::Get();
-	const int32 Tab = FMath::Clamp(ValorController->SettingsTab, 0, 1);
+	const int32 Tab = FMath::Clamp(ValorController->SettingsTab, 0, NumTabs - 1);
 
 	// 끌던 막대: 버튼을 누르고 있으면 따라가고, 떼면 저장한다. 막대 위치는 지난 프레임에 기록한 것을 쓴다.
 	float MouseX = -1.0f;
@@ -403,8 +480,8 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	const float TabY = PanelY + (60.0f * S);
 	const float TabWidth = 180.0f * S;
 	const float TabHeight = 36.0f * S;
-	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR")};
-	for (int32 TabIndex = 0; TabIndex < 2; ++TabIndex)
+	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS")};
+	for (int32 TabIndex = 0; TabIndex < NumTabs; ++TabIndex)
 	{
 		DrawButton(PanelX + Margin + (TabIndex * (TabWidth + (10.0f * S))), TabY, TabWidth, TabHeight, TabNames[TabIndex], TabIndex == Tab, FName(*FString::Printf(TEXT("Set_Tab_%d"), TabIndex)));
 	}
@@ -514,6 +591,14 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 				DrawButton(ControlX, ControlY, ButtonWidth, ControlHeight, Item.TrueLabel, bValue, HitBoxName(Item, TEXT("On")));
 				DrawButton(ControlX + ButtonWidth + (6.0f * S), ControlY, ButtonWidth, ControlHeight, Item.FalseLabel, !bValue, HitBoxName(Item, TEXT("Off")));
 			}
+			else if (Item.Type == EItemType::Key)
+			{
+				// 지금 키. 기다리는 중이면 강조하고 안내 글자.
+				const bool bCapturing = ValorController->KeyCaptureAction == Item.KeyAction;
+				const FString KeyText = bCapturing ? FString(TEXT("PRESS A KEY  (ESC: CANCEL)")) : ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Item.KeyAction));
+				DrawButton(ControlX, ControlY, ControlWidth, ControlHeight, KeyText, bCapturing,
+					FName(*FString::Printf(TEXT("Set_Key_%s"), *ValorKeyBindingRules::GetActionId(Item.KeyAction).ToString())));
+			}
 			else if (Item.Type == EItemType::Color)
 			{
 				// 색 견본. 지금 색은 흰 테두리.
@@ -545,7 +630,16 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 			CentimetersPer360(400.0f), CentimetersPer360(800.0f), CentimetersPer360(1600.0f)), HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
 	}
 
+	// 키 탭: 마지막 결과 또는 사용법.
+	if (Tab == 2)
+	{
+		const bool bHasMessage = !ValorController->KeyBindMessage.IsEmpty();
+		const FString Text = bHasMessage ? ValorController->KeyBindMessage
+			: FString(TEXT("CLICK A KEY, THEN PRESS THE NEW KEY OR MOUSE BUTTON.  A KEY ALREADY IN USE SWAPS WITH THAT ACTION.  ESC / F10 (SETTINGS) ARE FIXED."));
+		DrawShadowedText(Text, bHasMessage ? AccentColor : HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
+	}
+
 	// 아래 안내.
-	DrawShadowedText(TEXT("CHANGES SAVE AUTOMATICALLY   |   ESC / F10 TO CLOSE   |   CONSOLE: ValorSens 0.4   ValorScopedSens 1   ValorCrosshairColor 00FF00"),
+	DrawShadowedText(TEXT("CHANGES SAVE AUTOMATICALLY   |   ESC / F10 TO CLOSE   |   CONSOLE: ValorSens 0.4   ValorCrosshairColor 00FF00   ValorBindKey Jump V"),
 		HintColor, PanelX + (PanelWidth * 0.5f), PanelY + PanelHeight - (34.0f * S), SmallFont, S, 0.5f);
 }

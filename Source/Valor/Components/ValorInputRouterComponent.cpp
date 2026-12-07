@@ -1,6 +1,7 @@
 #include "ValorInputRouterComponent.h"
 
 #include "Player/ValorPlayerController.h"
+#include "Settings/ValorUserSettings.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -27,11 +28,25 @@ void UValorInputRouterComponent::SetupInput(UInputComponent* PlayerInputComponen
 	}
 
 	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer());
-	if (MappingContext && Subsystem)
+
+	// 기본 매핑은 원본 에셋 대신 키를 설정대로 바꾼 런타임 사본을 올린다(헤더 주석). 사본은 컨트롤러 밑에 한 벌만 만든다
+	// (무기 슬롯 컨텍스트와 같은 이유: 캐릭터마다 만들면 지워진 캐릭터의 컨텍스트가 서브시스템에 남는다).
+	OwningPlayerController = PlayerController;
+	SourcePlayerMappingContext = MappingContext;
+	PlayerMappingContext = FindObject<UInputMappingContext>(PlayerController, TEXT("ValorPlayerMappingContext"));
+	if (!PlayerMappingContext)
 	{
-		// 재시작 시 중복 등록되지 않도록 한 번 제거 후 다시 추가한다.
-		Subsystem->RemoveMappingContext(MappingContext);
-		Subsystem->AddMappingContext(MappingContext, 0);
+		PlayerMappingContext = NewObject<UInputMappingContext>(PlayerController, TEXT("ValorPlayerMappingContext"), RF_Transient);
+	}
+	if (Subsystem)
+	{
+		// 원본이 올라가 있으면 내린다(원본 키가 살아 있으면 바꾸기 전 키로도 동작한다). 재시작 시 중복되지 않도록 사본도 한 번 내렸다 올린다.
+		if (MappingContext)
+		{
+			Subsystem->RemoveMappingContext(MappingContext);
+		}
+		Subsystem->RemoveMappingContext(PlayerMappingContext);
+		Subsystem->AddMappingContext(PlayerMappingContext, 0);
 	}
 
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent);
@@ -42,6 +57,39 @@ void UValorInputRouterComponent::SetupInput(UInputComponent* PlayerInputComponen
 	}
 
 	SetupWeaponSlotInput(EnhancedInputComponent, Subsystem, PlayerController);
+
+	// 키 바꾸기 표(EValorKeyAction 순서). 점수판(Tab)은 입력 액션 없이 HUD가 키 상태로 본다.
+	KeyActionTable.Reset();
+	KeyActionTable.SetNum(ValorKeyBindingRules::NumActions);
+	auto SetKeyAction = [this](EValorKeyAction Action, UInputAction* InputAction) { KeyActionTable[static_cast<int32>(Action)] = InputAction; };
+	SetKeyAction(EValorKeyAction::MoveForward, MoveAction);
+	SetKeyAction(EValorKeyAction::MoveBackward, MoveAction);
+	SetKeyAction(EValorKeyAction::MoveLeft, MoveAction);
+	SetKeyAction(EValorKeyAction::MoveRight, MoveAction);
+	SetKeyAction(EValorKeyAction::Walk, WalkAction);
+	SetKeyAction(EValorKeyAction::Crouch, CrouchAction);
+	SetKeyAction(EValorKeyAction::Jump, JumpAction);
+	SetKeyAction(EValorKeyAction::Fire, FireAction);
+	SetKeyAction(EValorKeyAction::AimDownSights, ADSAction);
+	SetKeyAction(EValorKeyAction::Reload, ReloadAction);
+	SetKeyAction(EValorKeyAction::Interact, InteractAction);
+	SetKeyAction(EValorKeyAction::EquipPrimary, EquipPrimaryAction);
+	SetKeyAction(EValorKeyAction::EquipSecondary, EquipSecondaryAction);
+	SetKeyAction(EValorKeyAction::EquipMelee, EquipMeleeAction);
+	SetKeyAction(EValorKeyAction::UseSpike, UseSpikeAction);
+	SetKeyAction(EValorKeyAction::DropWeapon, DropWeaponAction);
+	SetKeyAction(EValorKeyAction::NextWeapon, NextWeaponAction);
+	SetKeyAction(EValorKeyAction::PreviousWeapon, PreviousWeaponAction);
+	SetKeyAction(EValorKeyAction::Ability1, AbilityActions[0]);
+	SetKeyAction(EValorKeyAction::Ability2, AbilityActions[1]);
+	SetKeyAction(EValorKeyAction::Signature, AbilityActions[2]);
+	SetKeyAction(EValorKeyAction::Ultimate, AbilityActions[3]);
+	SetKeyAction(EValorKeyAction::BuyMenu, BuyMenuAction);
+
+	UValorUserSettings& Settings = UValorUserSettings::Get();
+	Settings.OnKeyBindingsChanged.Remove(KeyBindingsChangedHandle);
+	KeyBindingsChangedHandle = Settings.OnKeyBindingsChanged.AddUObject(this, &UValorInputRouterComponent::RefreshKeyBindings);
+	RefreshKeyBindings();
 
 	if (JumpAction)
 	{
@@ -138,23 +186,9 @@ void UValorInputRouterComponent::SetupWeaponSlotInput(UEnhancedInputComponent* E
 
 	if (!WeaponSlotMappingContext)
 	{
+		// 키는 RefreshKeyBindings가 설정 키 표로 채운다(기본: 1 주무기 / 2 보조무기 / 3 근접 / 4 스파이크 / G 버리기 / B 상점 /
+		// 휠 아래·위 다음·이전 무기 / C Q E X 스킬, 설정 창 Esc·F10은 고정).
 		WeaponSlotMappingContext = NewObject<UInputMappingContext>(Outer, TEXT("ValorWeaponSlotMappingContext"), RF_Transient);
-
-		// 발로란트 기본 키: 1 주무기 / 2 보조무기 / 3 근접 / G 버리기 / B 상점. 휠은 다음·이전 무기(아래 = 다음).
-		WeaponSlotMappingContext->MapKey(EquipPrimaryAction, EKeys::One);
-		WeaponSlotMappingContext->MapKey(EquipSecondaryAction, EKeys::Two);
-		WeaponSlotMappingContext->MapKey(EquipMeleeAction, EKeys::Three);
-		WeaponSlotMappingContext->MapKey(NextWeaponAction, EKeys::MouseScrollDown);
-		WeaponSlotMappingContext->MapKey(PreviousWeaponAction, EKeys::MouseScrollUp);
-		WeaponSlotMappingContext->MapKey(DropWeaponAction, EKeys::G);
-		WeaponSlotMappingContext->MapKey(BuyMenuAction, EKeys::B);
-		WeaponSlotMappingContext->MapKey(MenuAction, EKeys::Escape);
-		WeaponSlotMappingContext->MapKey(MenuAction, EKeys::F10);
-		WeaponSlotMappingContext->MapKey(UseSpikeAction, EKeys::Four);
-		WeaponSlotMappingContext->MapKey(AbilityActions[0], EKeys::C);
-		WeaponSlotMappingContext->MapKey(AbilityActions[1], EKeys::Q);
-		WeaponSlotMappingContext->MapKey(AbilityActions[2], EKeys::E);
-		WeaponSlotMappingContext->MapKey(AbilityActions[3], EKeys::X);
 	}
 
 	if (Subsystem)
@@ -182,6 +216,110 @@ void UValorInputRouterComponent::SetupWeaponSlotInput(UEnhancedInputComponent* E
 	EnhancedInputComponent->BindAction(AbilityActions[2], ETriggerEvent::Completed, this, &UValorInputRouterComponent::HandleSignatureCompleted);
 	EnhancedInputComponent->BindAction(AbilityActions[3], ETriggerEvent::Started, this, &UValorInputRouterComponent::HandleUltimateStarted);
 	EnhancedInputComponent->BindAction(AbilityActions[3], ETriggerEvent::Completed, this, &UValorInputRouterComponent::HandleUltimateCompleted);
+}
+
+void UValorInputRouterComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UValorUserSettings::Get().OnKeyBindingsChanged.Remove(KeyBindingsChangedHandle);
+	KeyBindingsChangedHandle.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void UValorInputRouterComponent::RefreshKeyBindings()
+{
+	// 컨텍스트는 컨트롤러 것이라, 지금 그 컨트롤러가 조종하는 캐릭터의 라우터만 다시 만든다
+	// (죽어서 아직 남아 있는 예전 캐릭터가 예전 액션으로 덮어쓰지 않게).
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (!OwningPlayerController || !OwnerPawn || OwnerPawn->GetController() != OwningPlayerController || !OwningPlayerController->IsLocalController())
+	{
+		return;
+	}
+
+	RebuildPlayerMappingContext();
+	RebuildWeaponSlotMappingContext();
+
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(OwningPlayerController->GetLocalPlayer()))
+	{
+		Subsystem->RequestRebuildControlMappings();
+	}
+}
+
+void UValorInputRouterComponent::RebuildPlayerMappingContext()
+{
+	if (!PlayerMappingContext)
+	{
+		return;
+	}
+	PlayerMappingContext->UnmapAll();
+	if (!SourcePlayerMappingContext)
+	{
+		return;
+	}
+
+	// 원본 줄을 그대로 옮기되, "바꿀 수 있는 동작 + 그 동작의 기본 키"인 줄만 설정 키로 바꾼다.
+	// 키 없음이면 그 줄은 뺀다. 게임패드·마우스 시점(Mouse2D) 줄은 어느 동작의 기본 키도 아니므로 그대로 남는다.
+	const UValorUserSettings& Settings = UValorUserSettings::Get();
+	TArray<bool> bFound;
+	bFound.Init(false, ValorKeyBindingRules::NumActions);
+	for (const FEnhancedActionKeyMapping& Source : SourcePlayerMappingContext->GetMappings())
+	{
+		FKey Key = Source.Key;
+		for (int32 Index = 0; Index < ValorKeyBindingRules::NumActions; ++Index)
+		{
+			const EValorKeyAction Action = static_cast<EValorKeyAction>(Index);
+			if (KeyActionTable.IsValidIndex(Index) && KeyActionTable[Index] && KeyActionTable[Index].Get() == Source.Action.Get()
+				&& Source.Key == ValorKeyBindingRules::GetDefaultKey(Action))
+			{
+				Key = Settings.GetKey(Action);
+				bFound[Index] = true;
+				break;
+			}
+		}
+		if (!Key.IsValid())
+		{
+			continue;
+		}
+		FEnhancedActionKeyMapping& Copy = PlayerMappingContext->MapKey(Source.Action, Key);
+		Copy = Source;
+		Copy.Key = Key;
+	}
+
+	// 원본 에셋에 기본 키 줄이 없으면(에셋을 고쳤으면) 그 동작은 키를 바꿀 수 없다. 로그로 알린다.
+	for (int32 Index = static_cast<int32>(EValorKeyAction::MoveForward); Index <= static_cast<int32>(EValorKeyAction::Interact); ++Index)
+	{
+		if (!bFound[Index])
+		{
+			const EValorKeyAction Action = static_cast<EValorKeyAction>(Index);
+			UE_LOG(LogValorInputRouter, Warning, TEXT("기본 매핑 %s에 %s(%s) 줄이 없어 키를 바꿀 수 없습니다."),
+				*GetNameSafe(SourcePlayerMappingContext), *ValorKeyBindingRules::GetActionId(Action).ToString(), *ValorKeyBindingRules::GetDefaultKey(Action).ToString());
+		}
+	}
+}
+
+void UValorInputRouterComponent::RebuildWeaponSlotMappingContext()
+{
+	if (!WeaponSlotMappingContext)
+	{
+		return;
+	}
+	WeaponSlotMappingContext->UnmapAll();
+
+	const UValorUserSettings& Settings = UValorUserSettings::Get();
+	for (int32 Index = static_cast<int32>(EValorKeyAction::EquipPrimary); Index <= static_cast<int32>(EValorKeyAction::BuyMenu); ++Index)
+	{
+		const FKey Key = Settings.GetKey(static_cast<EValorKeyAction>(Index));
+		if (KeyActionTable.IsValidIndex(Index) && KeyActionTable[Index] && Key.IsValid())
+		{
+			WeaponSlotMappingContext->MapKey(KeyActionTable[Index], Key);
+		}
+	}
+
+	// 설정 창은 고정 키(여기서 키를 바꾸므로 잘못 묶어도 창을 닫을 수 있게).
+	if (MenuAction)
+	{
+		WeaponSlotMappingContext->MapKey(MenuAction, EKeys::Escape);
+		WeaponSlotMappingContext->MapKey(MenuAction, EKeys::F10);
+	}
 }
 
 void UValorInputRouterComponent::HandleMove(const FInputActionValue& Value)

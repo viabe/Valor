@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Weapons/Data/ValorWeaponDataAsset.h"
 #include "Session/ValorSessionTypes.h"
+#include "Settings/ValorKeyBindingTypes.h"
 #include "ValorPlayerController.generated.h"
 
 class AValorWeaponBase;
@@ -129,8 +130,18 @@ public:
 	// 사격·조준·스킬·관전 클릭을 막는 메뉴(구매·설정)가 열려 있나. 요원 선택 창은 캐릭터 입력과 따로 막힌다.
 	bool IsGameplayMenuOpen() const { return bBuyMenuOpen || bSettingsOpen; }
 
-	// 설정 창이 보고 있는 탭(0 = 조작, 1 = 조준선). HUD가 그리고 바꾼다.
+	// 설정 창이 보고 있는 탭(0 = 조작, 1 = 조준선, 2 = 키). HUD가 그리고 바꾼다.
 	int32 SettingsTab = 0;
+
+	// 설정 창 KEYS 탭(7-5): 키를 기다리는 동작(Count면 기다리지 않음). 다음에 누른 키(마우스 버튼·휠 포함)를 묶는다.
+	// Esc는 취소(창은 닫히지 않는다). 탭을 바꾸거나 창을 닫으면 취소된다. HUD가 클릭으로 시작하고, 키는 InputKey가 받는다.
+	EValorKeyAction KeyCaptureAction = EValorKeyAction::Count;
+
+	// 마지막 키 바꾸기 결과(설정 창 아래에 보인다. 예: "JUMP = V  (MELEE MOVED TO SPACE)").
+	FString KeyBindMessage;
+
+	void BeginKeyCapture(EValorKeyAction Action);
+	void CancelKeyCapture();
 
 	// 설정 창의 "나가기"는 두 번 눌러야 한다(실수 방지). 첫 클릭부터 이 시각까지 다시 누르면 나간다(로컬 시각).
 	double LeaveConfirmUntil = -1.0;
@@ -207,6 +218,17 @@ public:
 
 	UFUNCTION(Exec)
 	void ValorSettings();
+
+	// ValorBindKey Jump V: 키 바꾸기(동작 이름은 Settings.md, 키 이름은 엔진 키 이름: SpaceBar, LeftMouseButton, MouseScrollUp, One...).
+	// ValorResetKeys: 모든 키를 기본으로. ValorKeys: 지금 키 목록을 콘솔에 쓴다.
+	UFUNCTION(Exec)
+	void ValorBindKey(const FString& ActionName, const FString& KeyName);
+
+	UFUNCTION(Exec)
+	void ValorResetKeys();
+
+	UFUNCTION(Exec)
+	void ValorKeys();
 
 	// === 개발용 콘솔 명령(경기 모드 테스트). 출시 빌드에서는 서버가 무시한다 ===
 	// ValorCredits 9000: 내 크레딧을 정한다.

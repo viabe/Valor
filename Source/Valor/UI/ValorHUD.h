@@ -179,8 +179,8 @@ private:
 	// 요원 선택 창: 요원 카드(이름·스킬 네 칸), 팀원 선택 상황, LOCK IN 버튼.
 	void DrawAgentSelect(float CenterX, float UIScale);
 
-	// 설정 창(ValorHUDSettingsMenu.cpp): 조작 탭(감도·조준 방식) / 조준선 탭(미리보기·색·선). 바꾸면 바로 저장·적용된다.
-	// 클릭 영역 이름은 "Set_<항목>_<동작>"(예: Set_Sens_Plus, Set_InnerLength_Minus, Set_ADS_Off, Set_Color_3, Set_Tab_1).
+	// 설정 창(ValorHUDSettingsMenu.cpp): 조작 탭(감도·조준 방식) / 조준선 탭(미리보기·색·선) / 키 탭(키 바꾸기). 바꾸면 바로 저장·적용된다.
+	// 클릭 영역 이름은 "Set_<항목>_<동작>"(예: Set_Sens_Plus, Set_InnerLength_Minus, Set_ADS_Off, Set_Color_3, Set_Tab_1, Set_Key_Jump).
 	void DrawSettingsMenu(float UIScale);
 	bool IsSettingsMenuOpen() const;
 

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
+#include "Settings/ValorKeyBindingTypes.h"
 #include "Settings/ValorSettingsTypes.h"
 #include "ValorUserSettings.generated.h"
 
@@ -37,6 +38,22 @@ public:
 	void ResetControls();
 	void ResetCrosshair();
 
+	// 키 바꾸기(7-5). 동작별 지금 키(겹치는 키 없음, 키 없음은 EKeys::Invalid).
+	FKey GetKey(EValorKeyAction Action) const;
+	const TArray<FKey>& GetKeyTable() const;
+
+	// Action에 Key를 묶고 바로 저장한다. 그 키를 쓰던 동작은 Action의 예전 키를 받는다(OutSwappedAction, 없으면 Count).
+	// 묶을 수 없는 키(Esc·F10·~·마우스 이동·게임패드)면 아무것도 바꾸지 않고 false.
+	bool SetKey(EValorKeyAction Action, const FKey& Key, EValorKeyAction& OutSwappedAction);
+	void ResetKeyBindings();
+
+	// 저장값 그대로(확인 도구가 처음 설정을 되돌릴 때). 고친 뒤 Save()를 부른다.
+	const FValorKeyBindings& GetKeyBindings() const { return KeyBindings; }
+	void SetKeyBindings(const FValorKeyBindings& Bindings) { KeyBindings = Bindings; }
+
+	// 키 표가 바뀌면(설정 창, 콘솔 ValorBindKey, 초기화 후 Save) 알린다. 입력 라우터가 입력 매핑을 다시 만든다.
+	FSimpleMulticastDelegate OnKeyBindingsChanged;
+
 	// 메인 메뉴: 이름(점수판·킬피드에 보이는 이름)과 마지막으로 참가한 주소. 이름이 비어 있으면 Player#### 를 만들어 저장한다.
 	FString GetPlayerName();
 	void SetPlayerName(const FString& NewName);
@@ -53,9 +70,17 @@ private:
 	UPROPERTY(config)
 	FValorCrosshairSettings Crosshair;
 
+	// 기본에서 바뀐 키만 저장한다(ValorKeyBindingTypes.h).
+	UPROPERTY(config)
+	FValorKeyBindings KeyBindings;
+
 	UPROPERTY(config)
 	FString PlayerName;
 
 	UPROPERTY(config)
 	FString LastJoinAddress = TEXT("127.0.0.1");
+
+	// KeyBindings를 풀어 둔 표. 처음 읽을 때 만든다(CDO가 ini를 읽는 시점에는 키 목록(EKeys)이 아직 준비되지 않았을 수 있다).
+	mutable TArray<FKey> CachedKeyTable;
+	mutable bool bKeyTableCached = false;
 };

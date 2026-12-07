@@ -906,8 +906,8 @@ bool AValorHUD::ShouldShowScoreboard() const
 		return true;
 	}
 
-	// Tab은 입력 매핑 없이 키 상태로 본다(누르고 있는 동안만 보이는 표시라 서버에 알릴 것이 없다).
-	return ValorController->IsInputKeyDown(EKeys::Tab);
+	// 점수판 키(기본 Tab)는 입력 매핑 없이 키 상태로 본다(누르고 있는 동안만 보이는 표시라 서버에 알릴 것이 없다).
+	return ValorController->IsInputKeyDown(UValorUserSettings::Get().GetKey(EValorKeyAction::Scoreboard));
 }
 
 void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
@@ -1080,7 +1080,7 @@ void AValorHUD::DrawMatchStatus(float CenterX, float UIScale)
 	{
 	case EValorRoundPhase::WaitingToStart: PhaseText = TEXT("WAITING FOR PLAYERS"); break;
 	case EValorRoundPhase::AgentSelect: PhaseText = TEXT("AGENT SELECT"); break;
-	case EValorRoundPhase::BuyPhase: PhaseText = FString::Printf(TEXT("ROUND %d  |  BUY PHASE (B)"), ValorGameState->GetRoundNumber()); break;
+	case EValorRoundPhase::BuyPhase: PhaseText = FString::Printf(TEXT("ROUND %d  |  BUY PHASE (%s)"), ValorGameState->GetRoundNumber(), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu))); break;
 	case EValorRoundPhase::Combat:
 	case EValorRoundPhase::RoundEnd: PhaseText = FString::Printf(TEXT("ROUND %d"), ValorGameState->GetRoundNumber()); break;
 	case EValorRoundPhase::SpikePlanted:
@@ -1242,8 +1242,8 @@ void AValorHUD::DrawBuyMenu(float CenterX, float RequestedUIScale)
 	const int32 Credits = ValorPlayerState->GetCredits();
 	// 위 가운데 점수판(높이 90, 점수판 배율) 바로 아래부터 그린다.
 	const float HeaderY = (96.0f * RequestedUIScale) + (6.0f * UIScale);
-	DrawShadowedText(FString::Printf(TEXT("BUY  |  CREDITS %d  |  %s LEFT  |  CLICK TO BUY, CLICK AGAIN TO SELL  |  B TO CLOSE"), Credits,
-		*ValorMatchHUD::FormatTime(ValorGameState->GetPhaseTimeRemaining())), FLinearColor(0.95f, 0.9f, 0.6f, 1.0f), CenterX, HeaderY, MediumFont, UIScale, 0.5f);
+	DrawShadowedText(FString::Printf(TEXT("BUY  |  CREDITS %d  |  %s LEFT  |  CLICK TO BUY, CLICK AGAIN TO SELL  |  %s TO CLOSE"), Credits,
+		*ValorMatchHUD::FormatTime(ValorGameState->GetPhaseTimeRemaining()), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu))), FLinearColor(0.95f, 0.9f, 0.6f, 1.0f), CenterX, HeaderY, MediumFont, UIScale, 0.5f);
 
 	// 열: 상점에 있는 총 분류(발로란트 순서) + 실드.
 	TArray<EValorWeaponCategory> Columns;
@@ -1338,7 +1338,7 @@ void AValorHUD::DrawBuyMenu(float CenterX, float RequestedUIScale)
 	// 스킬 열: 칸 키 + 이름 + 충전/최대. 가득 차면 보유, 이번 라운드에 산 충전이 있으면 되팔기.
 	if (ShopAbilitySlots.Num() > 0)
 	{
-		static const TCHAR* const SlotKeys[] = {TEXT("C"), TEXT("Q"), TEXT("E"), TEXT("X")};
+		static const EValorKeyAction SlotKeyActions[] = {EValorKeyAction::Ability1, EValorKeyAction::Ability2, EValorKeyAction::Signature, EValorKeyAction::Ultimate};
 		const float AbilityX = ShieldX + ColumnWidth + ColumnGap;
 		DrawShadowedText(TEXT("ABILITIES"), FLinearColor(0.8f, 0.8f, 0.8f, 1.0f), AbilityX, StartY - (24.0f * UIScale), SmallFont, UIScale, 0.0f);
 		for (int32 RowIndex = 0; RowIndex < ShopAbilitySlots.Num(); ++RowIndex)
@@ -1347,7 +1347,7 @@ void AValorHUD::DrawBuyMenu(float CenterX, float RequestedUIScale)
 			const FValorAbilitySlotConfig& Config = ShopAgent->GetSlot(Slot);
 			const int32 Charges = ValorPlayerState->GetAbilityCharges(Slot);
 			const bool bFull = Charges >= Config.MaxCharges;
-			const FString Label = FString::Printf(TEXT("%s  %s  %d/%d"), SlotKeys[static_cast<int32>(Slot)], *Config.DisplayName.ToString(), Charges, Config.MaxCharges);
+			const FString Label = FString::Printf(TEXT("%s  %s  %d/%d"), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(SlotKeyActions[static_cast<int32>(Slot)])), *Config.DisplayName.ToString(), Charges, Config.MaxCharges);
 			DrawItem(AbilityX, StartY + (RowIndex * (ItemHeight + ItemGap)), Label, Config.Cost, bFull, ValorPlayerState->HasPurchasedAbilityThisRound(Slot),
 				FName(*FString::Printf(TEXT("BuyAbility_%d"), static_cast<int32>(Slot))));
 		}
@@ -1501,6 +1501,7 @@ void AValorHUD::DrawSpikeStatus(float CenterX, float CenterY, float UIScale)
 
 	// 안내 문구와 진행 막대(화면 아래 가운데).
 	FString Prompt;
+	const FString SpikeKey = ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::UseSpike));
 	float Progress = -1.0f;
 	float Checkpoint = -1.0f;
 	FString ProgressLabel;
@@ -1515,7 +1516,7 @@ void AValorHUD::DrawSpikeStatus(float CenterX, float CenterY, float UIScale)
 		}
 		else
 		{
-			Prompt = bCanUse ? TEXT("HOLD 4 TO PLANT") : TEXT("GO TO A SITE TO PLANT (HOLD 4)");
+			Prompt = bCanUse ? FString::Printf(TEXT("HOLD %s TO PLANT"), *SpikeKey) : FString::Printf(TEXT("GO TO A SITE TO PLANT (HOLD %s)"), *SpikeKey);
 		}
 	}
 	else if (SpikeState == EValorSpikeState::Planted && !bLocalAttacker)
@@ -1528,7 +1529,7 @@ void AValorHUD::DrawSpikeStatus(float CenterX, float CenterY, float UIScale)
 		}
 		else if (bCanUse)
 		{
-			Prompt = TEXT("HOLD 4 TO DEFUSE");
+			Prompt = FString::Printf(TEXT("HOLD %s TO DEFUSE"), *SpikeKey);
 		}
 	}
 

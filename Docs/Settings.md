@@ -1,6 +1,6 @@
-# 설정(6-4)
+# 설정(6-4, 키 바꾸기 7-5)
 
-감도, 조준 방식, 조준선 모양을 게임 안 설정 창에서 바꾸고 내 컴퓨터에 저장한다. 바꾸면 바로 적용되고 바로 저장된다.
+감도, 조준 방식, 조준선 모양, 키를 게임 안 설정 창에서 바꾸고 내 컴퓨터에 저장한다. 바꾸면 바로 적용되고 바로 저장된다.
 
 ## 1. 여는 방법
 
@@ -42,6 +42,20 @@
 - 기본값은 설정이 생기기 전 HUD에 박혀 있던 값과 같다(처음 열어도 화면이 바뀌지 않는다).
 - 조준(ADS) 중 점과 저격 조준경 가운데 점도 같은 색을 쓴다.
 
+### 키 탭(7-5)
+
+| 열 | 동작(기본 키) |
+|---|---|
+| MOVEMENT | 앞 W, 뒤 S, 왼쪽 A, 오른쪽 D, 걷기 Left Shift, 앉기 Left Ctrl, 점프 Space |
+| COMBAT | 사격 LMB, 조준 RMB, 재장전 R, 줍기·사용 F, 주무기 1, 보조무기 2, 칼 3, 스파이크 4, 버리기 G, 다음 무기 휠 아래, 이전 무기 휠 위 |
+| ABILITIES / INTERFACE | 스킬 C · Q · E(고유) · X(궁극기), 상점 B, 점수판 Tab |
+
+- 칸을 누르면 `PRESS A KEY`가 되고, 다음에 누른 키(키보드, 마우스 버튼, 휠 위·아래)가 묶인다. `Esc`는 취소다(창은 닫히지 않는다).
+- 다른 동작이 쓰고 있는 키를 고르면 두 동작의 키가 서로 바뀐다(창 아래에 `JUMP = C   (ABILITY 1 MOVED TO SPACE)`). 키가 빠지는 동작이 없다.
+- 묶을 수 없는 키: `Esc`·`F10`(설정 창, 고정), `~`(콘솔), 마우스 이동, 게임패드. 게임패드 매핑은 에셋 그대로다.
+- 바꾸면 바로 적용된다(게임 중에도). 상점·스파이크·스킬 안내 글자도 지금 키를 보여 준다.
+- 동작 하나에 키 하나다(발로란트의 보조 키 칸은 없다).
+
 `RESET TAB`은 보고 있는 탭만 기본값으로 되돌린다.
 
 게임 중에는 오른쪽 위에 `LEAVE MATCH`가 있다(두 번 눌러 메뉴로, Menu.md).
@@ -54,6 +68,9 @@
 | `ValorScopedSens 1` | 조준 감도 배율 |
 | `ValorCrosshairColor 00FF00` | 조준선 색(6자리 16진수, `#` 있어도 됨) |
 | `ValorSettings` | 설정 창 열기·닫기 |
+| `ValorBindKey Jump V` | 키 바꾸기. 동작 이름은 `ValorKeys`가 보여 주는 이름, 키 이름은 엔진 키 이름(`SpaceBar`, `LeftMouseButton`, `ThumbMouseButton`, `MouseScrollUp`, `One`, `LeftAlt` …) |
+| `ValorKeys` | 지금 키 목록 |
+| `ValorResetKeys` | 모든 키를 기본으로 |
 | `Valor.Input.RawMouseLook 0` | 예전 시점 경로로 되돌린다(비교용, 아래 4절). 기본 1 |
 
 ## 4. 마우스 시점이 바뀐 점
@@ -74,16 +91,28 @@
 ## 5. 저장 위치
 
 - 파일: `Saved/Config/WindowsEditor/GameUserSettings.ini`(에디터·`-game`). 패키지 빌드는 `Saved/Config/Windows/GameUserSettings.ini`.
-- 구역: `[/Script/Valor.ValorUserSettings]`, 키는 `Controls=(...)`, `Crosshair=(...)`.
+- 구역: `[/Script/Valor.ValorUserSettings]`, 키는 `Controls=(...)`, `Crosshair=(...)`, `KeyBindings=(Overrides=((Action="Jump",Key="V")))`.
+- 키는 기본에서 바뀐 동작만 쓴다. 손으로 고쳐 두 동작이 같은 키가 되면 앞 동작(표 순서)이 갖고 뒤 동작은 기본 키로, 기본 키도 쓰이고 있으면 키 없음(`-`)이 된다. 모르는 동작·키 이름은 무시한다.
 - 해상도 등 엔진 설정 구역은 건드리지 않는다.
 - 손으로 고친 값이 범위를 벗어나거나 깨져 있으면, 읽을 때 쓸 수 있는 값으로 돌린다.
 - 에디터 PIE 창 여러 개는 같은 설정을 쓴다(한 컴퓨터의 한 파일).
 - 복제하지 않는다. 내 컴퓨터에서만 쓰는 값이다.
 
-## 6. 확인 도구
+## 6. 키 바꾸기가 입력에 닿는 방법
+
+- 기본 입력은 BP가 정한 `IMC_Player` 에셋이다. 입력 라우터(`UValorInputRouterComponent`)가 에셋을 직접 올리지 않고, 컨트롤러 밑에 런타임 사본을 만들어 올린다.
+- 사본은 에셋의 줄을 그대로 옮기되 "바꿀 수 있는 동작 + 그 동작의 기본 키"인 줄만 설정 키로 바꾼다. 그래서 이동 W/S/A/D의 축 바꾸기·부호 모디파이어와 게임패드·마우스 시점 줄은 그대로 남는다. 에셋에 기본 키 줄이 없으면 로그에 경고가 남고 그 동작은 키를 바꿀 수 없다.
+- 무기 슬롯·스킬·상점 컨텍스트(코드로 만든 것)도 설정 키로 다시 만든다. 설정 창 `Esc`·`F10` 줄은 고정.
+- 키가 바뀌면 설정이 알리고(`OnKeyBindingsChanged`), 지금 조종 중인 캐릭터의 라우터가 두 컨텍스트를 다시 만들고 매핑을 다시 계산하게 한다.
+- 점수판은 입력 액션이 없어 HUD가 그 키가 눌려 있는지를 본다.
+- 네트워크는 바뀌지 않았다. 키는 로컬 입력만 바꾸고, 서버는 전과 같은 요청을 받는다.
+
+## 7. 확인 도구
 
 | 도구 | 내용 |
 |---|---|
+| `Valor.Settings.KeyBindings` | 기본 키(겹침 없음·전부 묶을 수 있음), 묶을 수 없는 키, 서로 바꾸기, 저장값(바뀐 것만) ↔ 표, 깨진 저장값(모르는 동작, 없는 키, 겹침, 남의 기본 키, 비움) |
+| `Valor.Tools.KeyBindingFlow` | 데스매치 혼자. 런타임 사본 = 원본 줄 수(게임패드 줄 남음), 실제 Space 점프 → `ValorBindKey Jump V` 뒤 Space 안 됨·V 됨, 칼 → Z(3은 안 됨, Z로 칼), F10 KEYS 탭에서 칸 클릭 + K(재장전 = K), Esc 취소(창 유지), 사격 → 휠 위(이전 무기와 바뀜), 탭 캡처(`Saved/KeyBindingFlow`), RESET TAB, Esc로 닫기. 끝나면 처음 키로 되돌린다 |
 | `Valor.Settings.Rules` | 감도 → 도, 반전, 줌 비율(밴달 0.8·오퍼레이터 0.4), 막대 값 맞추기, 저장값 검사(NaN·범위), 기본 조준선 = 예전 HUD 값, 색 입력 |
 | `Valor.Tools.SettingsFlow` | 데스매치 혼자. 예전 경로 속도 측정, 실제 마우스 입력 100카운트로 감도 0.5 = 3.5도(좌우·위·반전), 실제 우클릭으로 HOLD/TOGGLE, 조준 중 2.8도, 실제 F10으로 창 열기(커서·시점 멈춤·사격 막힘), 클릭 영역으로 값 바꾸기, 두 탭과 게임 조준선 캡처(`Saved/SettingsFlow`), 저장 파일 확인, 실제 Esc로 닫기. 끝나면 사용자 설정을 처음대로 되돌린다 |
 
@@ -93,7 +122,7 @@
 UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=DM" -game -windowed -ResX=1280 -ResY=720 -ExecCmds="Automation RunTests Valor.Tools.SettingsFlow; Quit"
 ```
 
-## 7. 나중에
+## 8. 나중에
 
 - 설정 창과 미리보기는 캔버스로 그렸다(글자는 기본 폰트라 영어). 디자인 단계에서 UMG로 옮긴다. 설정 값 구조(`UValorUserSettings`)는 그대로 쓴다.
-- 키 바꾸기, 그래픽·소리 설정, 조준선 코드 가져오기는 아직 없다.
+- 그래픽·소리 설정, 조준선 코드 가져오기, 동작당 보조 키는 아직 없다.

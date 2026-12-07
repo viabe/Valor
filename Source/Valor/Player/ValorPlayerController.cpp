@@ -201,6 +201,38 @@ void AValorPlayerController::DismissMenuMessage()
 
 bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 {
+	// 설정 창 KEYS 탭에서 키를 기다리는 중: 누른 키를 묶고 게임·클릭으로 넘기지 않는다.
+	// 마우스 이동(축)은 그대로 넘겨 커서가 움직이게 한다. ~(콘솔)도 넘긴다.
+	if (IsLocalController() && bSettingsOpen && KeyCaptureAction != EValorKeyAction::Count && Params.Event == IE_Pressed && !Params.Key.IsAnalog()
+		&& Params.Key != EKeys::Tilde)
+	{
+		if (Params.Key == EKeys::Escape || Params.Key == EKeys::F10)
+		{
+			KeyBindMessage = TEXT("CANCELLED");
+			KeyCaptureAction = EValorKeyAction::Count;
+			return true;
+		}
+
+		const EValorKeyAction Action = KeyCaptureAction;
+		EValorKeyAction Swapped = EValorKeyAction::Count;
+		if (UValorUserSettings::Get().SetKey(Action, Params.Key, Swapped))
+		{
+			const UValorUserSettings& Settings = UValorUserSettings::Get();
+			KeyBindMessage = FString::Printf(TEXT("%s = %s"), ValorKeyBindingRules::GetActionLabel(Action), *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Action)));
+			if (Swapped != EValorKeyAction::Count)
+			{
+				KeyBindMessage += FString::Printf(TEXT("   (%s MOVED TO %s)"), ValorKeyBindingRules::GetActionLabel(Swapped), *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Swapped)));
+			}
+			KeyCaptureAction = EValorKeyAction::Count;
+		}
+		else
+		{
+			// 게임패드 등 묶을 수 없는 키: 계속 기다린다.
+			KeyBindMessage = FString::Printf(TEXT("%s CANNOT BE BOUND"), *ValorKeyBindingRules::GetKeyLabel(Params.Key));
+		}
+		return true;
+	}
+
 	// 메인 메뉴 키보드: 캐릭터(입력 컴포넌트)가 없으므로 여기서 받는다. 마우스는 그대로 넘겨 클릭 영역이 동작하게 한다.
 	// Shift·Ctrl 같은 보조 키는 엔진이 누름 상태를 기록해야(IsInputKeyDown) 대문자·붙여넣기가 되므로 그대로 넘긴다.
 	if (IsLocalController() && !Params.Key.IsMouseButton() && !Params.Key.IsAnalog() && !Params.Key.IsModifierKey()
@@ -424,12 +456,28 @@ void AValorPlayerController::SetSettingsOpen(bool bOpen)
 	}
 
 	bSettingsOpen = bOpen;
+	CancelKeyCapture();
+	KeyBindMessage.Reset();
 	if (!bOpen)
 	{
 		// 막대를 끄는 중에 닫혀도 마지막 값이 남도록 닫을 때 한 번 더 저장한다.
 		UValorUserSettings::Get().Save();
 	}
 	RefreshCursorMode();
+}
+
+void AValorPlayerController::BeginKeyCapture(EValorKeyAction Action)
+{
+	if (bSettingsOpen && Action != EValorKeyAction::Count)
+	{
+		KeyCaptureAction = Action;
+		KeyBindMessage.Reset();
+	}
+}
+
+void AValorPlayerController::CancelKeyCapture()
+{
+	KeyCaptureAction = EValorKeyAction::Count;
 }
 
 void AValorPlayerController::RefreshCursorMode()
@@ -473,6 +521,47 @@ float AValorPlayerController::GetCurrentLookSensitivityScale() const
 		return 1.0f;
 	}
 	return CombatComponent->GetLocalZoomSensitivityRatio() * UValorUserSettings::Get().GetControls().ScopedSensitivityMultiplier;
+}
+
+void AValorPlayerController::ValorBindKey(const FString& ActionName, const FString& KeyName)
+{
+	const EValorKeyAction Action = ValorKeyBindingRules::FindActionById(FName(*ActionName));
+	if (Action == EValorKeyAction::Count)
+	{
+		ClientMessage(FString::Printf(TEXT("Unknown action '%s'. Use ValorKeys to list actions."), *ActionName));
+		return;
+	}
+	EValorKeyAction Swapped = EValorKeyAction::Count;
+	if (!UValorUserSettings::Get().SetKey(Action, FKey(FName(*KeyName)), Swapped))
+	{
+		ClientMessage(FString::Printf(TEXT("Cannot bind '%s' (unknown key, Esc/F10/~, mouse axis or gamepad)."), *KeyName));
+		return;
+	}
+	const UValorUserSettings& Settings = UValorUserSettings::Get();
+	FString Message = FString::Printf(TEXT("%s = %s"), *ActionName, *Settings.GetKey(Action).ToString());
+	if (Swapped != EValorKeyAction::Count)
+	{
+		Message += FString::Printf(TEXT(" (%s moved to %s)"), *ValorKeyBindingRules::GetActionId(Swapped).ToString(), *Settings.GetKey(Swapped).ToString());
+	}
+	ClientMessage(Message);
+}
+
+void AValorPlayerController::ValorResetKeys()
+{
+	UValorUserSettings& Settings = UValorUserSettings::Get();
+	Settings.ResetKeyBindings();
+	Settings.Save();
+	ClientMessage(TEXT("Key bindings reset to defaults."));
+}
+
+void AValorPlayerController::ValorKeys()
+{
+	const UValorUserSettings& Settings = UValorUserSettings::Get();
+	for (int32 Index = 0; Index < ValorKeyBindingRules::NumActions; ++Index)
+	{
+		const EValorKeyAction Action = static_cast<EValorKeyAction>(Index);
+		ClientMessage(FString::Printf(TEXT("%s = %s"), *ValorKeyBindingRules::GetActionId(Action).ToString(), *Settings.GetKey(Action).ToString()));
+	}
 }
 
 void AValorPlayerController::ValorSens(float Sensitivity)
