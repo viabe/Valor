@@ -173,6 +173,10 @@ private:
 	// 정찰로 드러난 적 위치(벽 너머로 보이는 표시)와 섬광 눈부심(화면 전체 흰색).
 	void DrawRevealedEnemies(float UIScale);
 	void DrawFlashOverlay();
+	// 채팅 창(왼쪽 아래: 받은 줄, Enter로 연 입력 칸)과 팀 핑 표시(화면 밖이면 가장자리). ValorHUDChat.cpp.
+	void DrawChat(float UIScale);
+	void DrawPings(float UIScale);
+
 	// 서버 응답이 끊기면(서버가 죽음, 네트워크 문제) 화면 가운데 경고와 끊김까지 남은 시간.
 	void DrawConnectionWarning(float CenterX, float CenterY, float UIScale);
 

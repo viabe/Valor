@@ -39,6 +39,7 @@ namespace ValorKeyBindingRules
 				{TEXT("Ultimate"), TEXT("ULTIMATE"), EKeys::X},
 				{TEXT("BuyMenu"), TEXT("BUY MENU"), EKeys::B},
 				{TEXT("Scoreboard"), TEXT("SCOREBOARD"), EKeys::Tab},
+				{TEXT("Ping"), TEXT("PING"), EKeys::Z},
 			};
 			check(Table.Num() == NumActions);
 			return Table;
@@ -89,8 +90,8 @@ namespace ValorKeyBindingRules
 		{
 			return false;
 		}
-		// Esc·F10은 설정 창 열기·닫기(여기서 키를 바꾸므로 묶어 버리면 창을 닫을 수 없다), ~는 콘솔.
-		if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Tilde)
+		// Esc·F10은 설정 창 열기·닫기(여기서 키를 바꾸므로 묶어 버리면 창을 닫을 수 없다), ~는 콘솔, Enter는 채팅.
+		if (Key == EKeys::Escape || Key == EKeys::F10 || Key == EKeys::Tilde || Key == EKeys::Enter)
 		{
 			return false;
 		}

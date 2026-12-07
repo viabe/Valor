@@ -18,6 +18,7 @@ bool FValorKeyBindingRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("기본 다음 무기 = 휠 아래"), KeyOf(Defaults, EValorKeyAction::NextWeapon), EKeys::MouseScrollDown);
 	TestEqual(TEXT("기본 궁극기 = X"), KeyOf(Defaults, EValorKeyAction::Ultimate), EKeys::X);
 	TestEqual(TEXT("기본 점수판 = Tab"), KeyOf(Defaults, EValorKeyAction::Scoreboard), EKeys::Tab);
+	TestEqual(TEXT("기본 핑 = Z"), KeyOf(Defaults, EValorKeyAction::Ping), EKeys::Z);
 	TSet<FKey> Unique;
 	for (int32 Index = 0; Index < NumActions; ++Index)
 	{
@@ -37,6 +38,7 @@ bool FValorKeyBindingRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Esc 불가(설정 창)"), IsBindableKey(EKeys::Escape));
 	TestFalse(TEXT("F10 불가(설정 창)"), IsBindableKey(EKeys::F10));
 	TestFalse(TEXT("~ 불가(콘솔)"), IsBindableKey(EKeys::Tilde));
+	TestFalse(TEXT("Enter 불가(채팅)"), IsBindableKey(EKeys::Enter));
 	TestFalse(TEXT("마우스 이동 불가"), IsBindableKey(EKeys::MouseX));
 	TestFalse(TEXT("Mouse2D 불가"), IsBindableKey(EKeys::Mouse2D));
 	TestFalse(TEXT("게임패드 불가"), IsBindableKey(EKeys::Gamepad_FaceButton_Bottom));

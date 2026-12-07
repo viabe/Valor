@@ -43,7 +43,7 @@ public:
 	const TArray<FKey>& GetKeyTable() const;
 
 	// Action에 Key를 묶고 바로 저장한다. 그 키를 쓰던 동작은 Action의 예전 키를 받는다(OutSwappedAction, 없으면 Count).
-	// 묶을 수 없는 키(Esc·F10·~·마우스 이동·게임패드)면 아무것도 바꾸지 않고 false.
+	// 묶을 수 없는 키(Esc·F10·~·Enter·마우스 이동·게임패드)면 아무것도 바꾸지 않고 false.
 	bool SetKey(EValorKeyAction Action, const FKey& Key, EValorKeyAction& OutSwappedAction);
 	void ResetKeyBindings();
 

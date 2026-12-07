@@ -7,6 +7,7 @@
 #include "Session/ValorSessionTypes.h"
 #include "Settings/ValorKeyBindingTypes.h"
 #include "ValorMatchTypes.h"
+#include "Social/ValorChatTypes.h"
 #include "ValorPlayerController.generated.h"
 
 class AValorWeaponBase;
@@ -143,6 +144,65 @@ public:
 
 	void BeginKeyCapture(EValorKeyAction Action);
 	void CancelKeyCapture();
+
+	// === 채팅·핑(7-4, ValorPlayerControllerChat.cpp) ===
+	// Enter = 팀 채팅, Shift+Enter = 모두 채팅 입력 칸. 글자는 InputKey가 받는다: Enter 보내기, Esc 닫기, Tab 팀↔모두, Ctrl+V 붙여넣기.
+	// 입력 칸이 열린 동안 키보드는 게임으로 가지 않는다(마우스·이미 누르고 있던 키를 떼는 것은 그대로). 메인 메뉴·설정 창에서는 열리지 않는다.
+	// 핑 키(기본 Z): 화면 가운데가 닿은 곳을 우리 팀(팀이 없으면 나만)에게 4초 보여 준다. 한 사람의 핑은 하나.
+	// 네트워크: 서버 RPC로 보내면 서버가 거르고(글자·길이·보내기 제한·핑 거리) 받을 사람마다 Client RPC로 보낸다.
+	struct FChatLogEntry
+	{
+		FValorChatMessage Message;
+		double LocalTime = 0.0;
+		// 서버 안내(보내기 제한 등). 보낸 사람 없이 한 줄.
+		bool bNotice = false;
+	};
+
+	struct FPingMarker
+	{
+		FVector Location = FVector::ZeroVector;
+		FString SenderName;
+		double LocalTime = 0.0;
+	};
+
+	void OpenChat(EValorChatChannel Channel);
+	void CloseChat();
+	bool IsChatOpen() const { return bChatOpen; }
+	EValorChatChannel GetChatChannel() const { return ChatChannel; }
+	const FString& GetChatDraft() const { return ChatDraft; }
+	const TArray<FChatLogEntry>& GetChatLog() const { return ChatLog; }
+	// 아직 보이는 핑(오래된 것은 읽을 때 거른다).
+	const TArray<FPingMarker>& GetPings() const { return Pings; }
+	double GetChatTime() const { return GetLocalTime(); }
+
+	// 화면 가운데가 닿은 곳에 핑을 보낸다. 닿은 곳이 없으면(하늘·너무 멂) false.
+	bool RequestPing();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSendChat(const FString& Text, EValorChatChannel Channel);
+
+	UFUNCTION(Server, Reliable)
+	void ServerPing(FVector_NetQuantize Location);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceiveChat(const FValorChatMessage& Message);
+
+	UFUNCTION(Client, Reliable)
+	void ClientReceivePing(FVector_NetQuantize Location, const FString& SenderName);
+
+	UFUNCTION(Client, Reliable)
+	void ClientChatNotice(const FString& Text);
+
+	// 콘솔: ValorSay gg(모두), ValorTeamSay rotate b(팀).
+	UFUNCTION(Exec)
+	void ValorSay(const FString& Text);
+
+	UFUNCTION(Exec)
+	void ValorTeamSay(const FString& Text);
+
+	// 서버가 받아들여 보낸 채팅·핑 수(서버에서만 센다. 도구 확인용).
+	int32 GetServerAcceptedChatCount() const { return ServerAcceptedChats; }
+	int32 GetServerAcceptedPingCount() const { return ServerAcceptedPings; }
 
 	// 설정 창의 "나가기"는 두 번 눌러야 한다(실수 방지). 첫 클릭부터 이 시각까지 다시 누르면 나간다(로컬 시각).
 	double LeaveConfirmUntil = -1.0;
@@ -425,6 +485,19 @@ private:
 
 	double GetLocalTime() const;
 	void ClearDeathFeedback();
+
+	// 채팅·핑(클라: 입력 칸·받은 줄·핑, 서버: 보내기 제한).
+	bool bChatOpen = false;
+	EValorChatChannel ChatChannel = EValorChatChannel::Team;
+	FString ChatDraft;
+	TArray<FChatLogEntry> ChatLog;
+	TArray<FPingMarker> Pings;
+	ValorChatRules::FRateLimiter ChatLimiter;
+	ValorChatRules::FRateLimiter PingLimiter;
+	int32 ServerAcceptedChats = 0;
+	int32 ServerAcceptedPings = 0;
+	void HandleChatKey(const FInputKeyParams& Params);
+	void AddChatLogEntry(const FChatLogEntry& Entry);
 
 	// ValorTagMe(서버): 반복 타이머와 세기. 클라: 켰는지(HUD 표시).
 	FTimerHandle DebugTagTimerHandle;

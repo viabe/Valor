@@ -5,7 +5,7 @@
 #include "ValorKeyBindingTypes.generated.h"
 
 // 키를 바꿀 수 있는 동작(설정 창 KEYS 탭의 줄 순서와 같다). 키보드·마우스만 바꾼다(게임패드 매핑은 에셋 그대로).
-// 설정 창 열기(Esc / F10)와 콘솔(~)은 바꾸지 않는다(잘못 묶으면 창을 닫을 수 없다).
+// 설정 창 열기(Esc / F10), 콘솔(~), 채팅(Enter / Shift+Enter)은 바꾸지 않는다(잘못 묶으면 창을 닫을 수 없다).
 UENUM()
 enum class EValorKeyAction : uint8
 {
@@ -33,6 +33,8 @@ enum class EValorKeyAction : uint8
 	Ultimate,
 	BuyMenu,
 	Scoreboard,
+	// 위치 핑(7-4). 화면 가운데가 닿은 곳을 팀에게 보여 준다.
+	Ping,
 	Count UMETA(Hidden)
 };
 
@@ -70,7 +72,7 @@ namespace ValorKeyBindingRules
 	FKey GetDefaultKey(EValorKeyAction Action);
 	EValorKeyAction FindActionById(FName Id);
 
-	// 묶을 수 있는 키: 키보드·마우스 버튼·휠. 안 되는 키: Esc·F10(설정 창), ~(콘솔), 마우스 이동·게임패드·터치 같은 축 입력.
+	// 묶을 수 있는 키: 키보드·마우스 버튼·휠. 안 되는 키: Esc·F10(설정 창), ~(콘솔), Enter(채팅), 마우스 이동·게임패드·터치 같은 축 입력.
 	bool IsBindableKey(const FKey& Key);
 
 	// 저장값 → 동작별 키 표(NumActions칸). 모르는 동작, 묶을 수 없는 키, 앞 동작과 겹치는 키는 기본으로 돌리고,

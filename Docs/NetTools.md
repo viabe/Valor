@@ -18,6 +18,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 |---|---|
 | `MatchNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=3?SelectTime=8?BuyTime=6?RoundTime=40?RoundEndTime=4` |
 | `TagNet` | `/Game/Maps/ThridPersonExampleMap?game=DM` |
+| `ChatNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=3` |
 | `ThirdPersonAimNet` | `/Game/Maps/ThridPersonExampleMap?game=DM` |
 | `DediNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=30` |
 | `ServerCycle` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=1?RoundTime=30?RoundEndTime=1?MatchEndTime=3?WinRounds=2` |
@@ -36,6 +37,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 |---|---|---|---|
 | `MatchNet`(Match.md) | 1라운드 구매 단계에 둘에게 밴달, 교전 시작에 B를 A 앞 1.3m로. 2라운드에 스파이크 가진 사람을 지점 A로, 설치되면 설치 보너스 +300 확인, 수비자를 스파이크 옆으로 | 1라운드: 앞 베기를 맞으면(체력 50) 돌아선다. 패배 보상. 2라운드: 공격이면 실제 4 키로 설치, 수비면 해체 | 요원 선택·확정, 실드 구매·되팔기 반응 시간(0.25초 안). 1라운드: 실제 3 키로 칼, 앞 베기 → 등 뒤 찌르기로 A 처치(킬피드 Knife), 승리 보상. 2라운드: 위와 같음 |
 | `TagNet`(Weapons.md 피격 감속) | 가장 긴 빈 길을 골라 B를 A 앞 4m로. B가 맞을 때마다 서버 쪽 B 속도(감속을 무시한 B도 서버에서는 느려짐) | B가 다 달리는 속도가 되면 몸을 한 발씩, 두 번 쏜다(내 화면의 B를 겨눔, 서버가 되감아 판정) | 1회차: 27%까지 느려졌다 회복, 보정 0번. 2회차: 감속 무시 → 서버가 보정. 3회차: `ValorTagMe 0.8`로 2초, 여러 번 감속, 보정 0번 |
+| `ChatNet`(Chat.md) | 대기실(3명을 기다려 경기를 시작하지 않음)에서 둘을 같은 팀으로, B의 `ready`를 받으면 B를 상대 팀으로. 끝에 받아들인 수(A 채팅 4·핑 2, B 채팅 6) | 실제 키: Enter → `hello team` → Enter, Z 핑. B가 상대 팀이 되면 팀 채팅 `secret plan`, Shift+Enter `gl hf`(입력 칸 캡처), 300자·제어 문자 글, 다시 핑. B의 8개 중 5개만 받음 | A의 팀 채팅·핑 받음(캡처) → `ready`. 상대 팀이 된 뒤 A의 모두 채팅·120자로 거른 글만 받고 팀 채팅·핑은 못 받음. 8개를 한 번에 → 내 글 5개 + 안내 3번 |
 | `ThirdPersonAimNet`(WeaponAttachment.md) | 둘에게 밴달, B를 A 앞 3m로 | 서로 머리를 겨누고 상대 총(시뮬레이티드 프록시)이 내 눈을 향하는지 잰다(`TPNET`, `Saved/ThirdPersonAimNet/ClientA.png`) | 같은 측정 뒤 A에게 두 발(몸통, 머리 윗부분): 예측 탄착·서버 명중 확인·부위 |
 | `ServerCycle`(Menu.md 2절) | 라운드마다 교전 시작에 A를 죽여 B 팀 2:0 승. 결과 화면 뒤 대기실(0라운드, 0:0, 둘 다 살아서 스폰, 기록·스파이크 없음) → 저절로 새 경기. 둘 다 나가면 경기를 접음(캐릭터 없음). A가 다시 오면 새 대기실 | 패배 화면 → 대기실 → 새 경기가 시작되면 나감 → 다시 들어가 새 대기실(1/2, 0라운드) 확인 | 승리 화면 → 대기실 → 새 경기가 시작되면 나감. 캡처 `Saved/ServerCycle` |
 | `Reconnect`(Menu.md 3절) | 1라운드 구매 단계 건너뛰고 교전 시작에 A를 죽임. 2라운드 구매 단계에 A에게 크레딧 4000·궁극기 2를 주고 밴달을 사 줌. A가 나가면 보관 기록(크레딧·밴달·구매 1건), 돌아오면 그대로인지 확인하고 구매 단계를 건너뜀. A가 교전 중에 나가면 진 팀 보상이 보관 기록에 들어가는지, 3라운드에 돌아오면 크레딧 = 나갈 때 + 보상, 밴달 없음 | 밴달이 보이면 나감 → 다시 참가해 내 화면의 팀·요원·사망·궁극기·크레딧·밴달 확인 → 교전이 시작되면 나감 → 다시 참가 | A가 두 번 나갔다 돌아오는 것을 보고(사람 수 2→1→2), 돌아온 A의 사망 기록 확인 |

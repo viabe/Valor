@@ -195,6 +195,10 @@ void AValorHUD::DrawHUD()
 		}
 	}
 
+	// 핑은 세계 위 표시라 점수판·설정 창 아래, 채팅은 그 위.
+	DrawPings(TextUIScale);
+	DrawChat(TextUIScale);
+
 	if (ShouldShowScoreboard())
 	{
 		DrawScoreboard(CenterX, CenterY, TextUIScale);

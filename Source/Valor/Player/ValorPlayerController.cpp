@@ -242,8 +242,38 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 		return true;
 	}
 
-	// 항복 투표(7-3): 우리 팀 투표 중이고 아직 투표하지 않았으면 F5 찬성, F6 반대.
-	if (IsLocalController() && !IsInMainMenu() && Params.Event == IE_Pressed && SurrenderVoteView.bActive && SurrenderVoteView.MyVote == 0
+	// 채팅·핑(7-4). 입력 칸이 열려 있으면 키보드 누름은 글자로 쓰고 게임으로 넘기지 않는다.
+	// 떼기는 넘긴다(열기 전에 누르고 있던 이동 키가 눌린 채로 남지 않게). Shift·Ctrl은 대문자·붙여넣기 판단에 쓰도록 넘긴다.
+	if (IsLocalController() && !IsInMainMenu() && !Params.Key.IsMouseButton() && !Params.Key.IsAnalog() && !Params.Key.IsGamepadKey())
+	{
+		if (bChatOpen)
+		{
+			if (!Params.Key.IsModifierKey() && Params.Event != IE_Released)
+			{
+				if (Params.Event == IE_Pressed || Params.Event == IE_Repeat)
+				{
+					HandleChatKey(Params);
+				}
+				return true;
+			}
+		}
+		else if (Params.Event == IE_Pressed && Params.Key == EKeys::Enter && !bSettingsOpen)
+		{
+			const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+			OpenChat(bShift ? EValorChatChannel::All : EValorChatChannel::Team);
+			return true;
+		}
+	}
+	// 핑 키(마우스 버튼에 묶을 수도 있다). 메뉴가 열려 있으면 그 클릭·키를 쓴다.
+	if (IsLocalController() && !IsInMainMenu() && Params.Event == IE_Pressed && !bChatOpen && !IsGameplayMenuOpen() && !bAgentSelectOpen
+		&& Params.Key == UValorUserSettings::Get().GetKey(EValorKeyAction::Ping))
+	{
+		RequestPing();
+		return true;
+	}
+
+	// 항복 투표(7-3): 우리 팀 투표 중이고 아직 투표하지 않았으면 F5 찬성, F6 반대(채팅 입력 중에는 위에서 글자로 받는다).
+	if (IsLocalController() && !IsInMainMenu() && Params.Event == IE_Pressed && !bChatOpen && SurrenderVoteView.bActive && SurrenderVoteView.MyVote == 0
 		&& (Params.Key == EKeys::F5 || Params.Key == EKeys::F6))
 	{
 		SurrenderVote(Params.Key == EKeys::F5);
@@ -551,7 +581,7 @@ void AValorPlayerController::ValorBindKey(const FString& ActionName, const FStri
 	EValorKeyAction Swapped = EValorKeyAction::Count;
 	if (!UValorUserSettings::Get().SetKey(Action, FKey(FName(*KeyName)), Swapped))
 	{
-		ClientMessage(FString::Printf(TEXT("Cannot bind '%s' (unknown key, Esc/F10/~, mouse axis or gamepad)."), *KeyName));
+		ClientMessage(FString::Printf(TEXT("Cannot bind '%s' (unknown key, Esc/F10/~/Enter, mouse axis or gamepad)."), *KeyName));
 		return;
 	}
 	const UValorUserSettings& Settings = UValorUserSettings::Get();

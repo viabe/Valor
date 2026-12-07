@@ -207,6 +207,7 @@ namespace ValorSettingsMenu
 				MakeKey(EValorKeyAction::Ultimate),
 				MakeKey(EValorKeyAction::BuyMenu),
 				MakeKey(EValorKeyAction::Scoreboard),
+				MakeKey(EValorKeyAction::Ping),
 			}};
 
 		switch (Tab)
@@ -650,7 +651,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	{
 		const bool bHasMessage = !ValorController->KeyBindMessage.IsEmpty();
 		const FString Text = bHasMessage ? ValorController->KeyBindMessage
-			: FString(TEXT("CLICK A KEY, THEN PRESS THE NEW KEY OR MOUSE BUTTON.  A KEY ALREADY IN USE SWAPS WITH THAT ACTION.  ESC / F10 (SETTINGS) ARE FIXED."));
+			: FString(TEXT("CLICK A KEY, THEN PRESS THE NEW KEY OR MOUSE BUTTON.  A KEY ALREADY IN USE SWAPS WITH THAT ACTION.  ESC / F10 (SETTINGS) AND ENTER (CHAT) ARE FIXED."));
 		DrawShadowedText(Text, bHasMessage ? AccentColor : HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
 	}
 

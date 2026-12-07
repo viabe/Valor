@@ -23,7 +23,7 @@
 // 개발 도구: 키 바꾸기(7-5) 확인. 데스매치 혼자.
 //  1) 기본 키: 런타임 기본 매핑 사본이 원본(IMC_Player)과 줄 수가 같고 Space 점프 줄이 있다. 실제 Space로 점프.
 //  2) ValorBindKey Jump V: 사본에서 Space가 빠지고 V가 들어간다. 실제 Space는 점프하지 않고 V는 점프한다.
-//  3) 무기 슬롯 컨텍스트: 근접 → Z. 실제 Z로 칼을 든다, 3은 아무것도 안 한다.
+//  3) 무기 슬롯 컨텍스트: 근접 → N. 실제 N으로 칼을 든다, 3은 아무것도 안 한다.
 //  4) 설정 창(F10) KEYS 탭: 재장전 칸 클릭 → K 누름 → 재장전 = K. 다시 클릭 → Esc는 취소(창은 열린 채).
 //     사격 칸 → 휠 위: 이전 무기와 서로 바뀐다(이전 무기 = LMB). 탭 캡처(Saved/KeyBindingFlow/Settings_Keys.png).
 //     RESET TAB → 모두 기본. Esc로 창 닫기.
@@ -196,9 +196,9 @@ namespace ValorKeyBindingFlowTool
 				{
 					return false;
 				}
-				// 3) 무기 슬롯: 근접 → Z. 3은 이제 아무 동작도 없다.
+				// 3) 무기 슬롯: 근접 → N. 3은 이제 아무 동작도 없다.
 				EValorKeyAction Swapped = EValorKeyAction::Count;
-				Test->TestTrue(TEXT("KEYS 근접 → Z"), Settings.SetKey(EValorKeyAction::EquipMelee, EKeys::Z, Swapped));
+				Test->TestTrue(TEXT("KEYS 근접 → N"), Settings.SetKey(EValorKeyAction::EquipMelee, EKeys::N, Swapped));
 				Test->TestEqual(TEXT("KEYS 무기 컨텍스트에 3 없음"), CountMappings(Router->GetWeaponSlotMappingContext(), nullptr, EKeys::Three), 0);
 				Test->TestEqual(TEXT("KEYS 무기 컨텍스트에 Esc 그대로"), CountMappings(Router->GetWeaponSlotMappingContext(), nullptr, EKeys::Escape), 1);
 				SlotBefore = Combat->GetActiveSlot();
@@ -215,7 +215,7 @@ namespace ValorKeyBindingFlowTool
 
 			case 6:
 				Test->TestEqual(TEXT("KEYS 3은 무기를 바꾸지 않는다"), Combat->GetActiveSlot(), SlotBefore);
-				Tap(*Controller, EKeys::Z);
+				Tap(*Controller, EKeys::N);
 				Step = 7;
 				return false;
 
