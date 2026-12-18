@@ -8,7 +8,8 @@
 |---|---|
 | NAME | 점수판·킬피드에 보이는 이름. 영문·숫자·`_`·`-`, 16자. 처음 켜면 `Player####`를 만든다(컴퓨터 계정 이름은 쓰지 않는다) |
 | JOIN A SERVER | 서버 주소(`127.0.0.1`, `192.168.0.5:7777`)를 넣고 `JOIN` 또는 Enter. `Ctrl+V` 붙여넣기. 마지막 주소를 기억한다(처음은 127.0.0.1) |
-| LOCAL SERVER (DEV) | 개발용. 모드를 고르고 `START LOCAL SERVER` → 이 PC에 데디 서버 프로세스를 띄우고 바로 붙는다. 떠 있으면 `STOP LOCAL SERVER` |
+| SERVERS ON THIS NETWORK (LAN) | 같은 망 서버 목록(8-3). 메뉴가 열리면 저절로 찾고 `REFRESH`로 다시(몇 초). 줄마다 `이름  사람/10  상태  핑`과 주소, `JOIN`(주소 칸에 넣고 참가). 3줄까지 |
+| LOCAL SERVER (DEV) | 개발용. 모드(MATCH / DEATHMATCH / RANGE 사격장, Match.md 15절)를 고르고 `START LOCAL SERVER` → 이 PC에 데디 서버 프로세스를 띄우고 바로 붙는다. 떠 있으면 `STOP LOCAL SERVER` |
 | SETTINGS | 6-4 설정 창(감도·조준 방식·조준선) |
 | QUIT | 게임 끄기(띄워 둔 로컬 서버도 같이 꺼진다) |
 
@@ -40,8 +41,8 @@
 | `?WinRounds=13` | 이만큼 먼저 이기면 경기 끝(기본 13, 전반은 하나 적게). 짧은 경기 확인용 |
 | `?AfkSeconds=90` | 잠수 감지(8-2): 라운드 중 이만큼 입력이 없으면 내보냄. 기본 0(끔) |
 | `?game=DM` | 데스매치(바로 시작·부활) |
-| 그 외 | `?BuyTime=` `?RoundTime=` `?SelectTime=` 등 기존 경기 옵션 |
 | `?Range=1?Bots=N` | 사격장(8-6, Match.md 15절): 끝나지 않는 구매 단계, 과녁 봇 N(기본 3) |
+| 그 외 | `?BuyTime=` `?RoundTime=` `?SelectTime=` 등 기존 경기 옵션 |
 
 - 대기실 화면: 위 가운데 `WAITING FOR PLAYERS` 아래 `LOBBY | 1 / 2 PLAYERS | WAITING FOR PLAYERS TO JOIN`. 다 모이면 시간이 카운트다운이 되고 `MATCH STARTS SOON`.
 - 팀 바꾸기(7-7): 대기실에서 설정 창(F10/Esc) 위의 `SWITCH TEAM`(콘솔 `ValorSwitchTeam`)으로 상대 팀으로 옮긴다. 새 팀 스폰에 다시 서고, 결과는 채팅 창에 `YOU JOINED TEAM B`.
@@ -112,8 +113,16 @@
 
 ## 4. 다른 컴퓨터와 하기
 
-- 같은 공유기: 서버 PC의 IP를 넣는다. 로컬 서버를 띄웠으면 메뉴에 `OTHERS JOIN WITH <IP>`가 보인다. 서버 PC의 Windows 방화벽이 처음 묻는 창은 허용해야 한다.
-- 인터넷 너머: 서버 PC 공유기에서 UDP 7777을 포트 포워딩하고 공인 IP를 넣는다. 서버 목록·NAT 통과는 아직 없다.
+- 같은 공유기: 메뉴의 서버 목록(아래)에서 고르거나 서버 PC의 IP를 넣는다. 로컬 서버를 띄웠으면 메뉴에 `OTHERS JOIN WITH <IP>`가 보인다. 서버 PC의 Windows 방화벽이 처음 묻는 창은 허용해야 한다.
+- 인터넷 너머: 서버 PC 공유기에서 UDP 7777을 포트 포워딩하고 공인 IP를 넣는다. 인터넷 서버 목록·NAT 통과는 아직 없다.
+
+### 같은 망 서버 목록(8-3)
+
+- 엔진 온라인 서브시스템 Null의 LAN 세션을 쓴다(`Session/ValorLanSubsystem`). 데디 서버는 맵이 열리면 저절로 알린다(따로 켤 것 없음).
+- 서버 이름: URL `?ServerName=MY SERVER`(대문자, 영문·숫자·공백·`_-`, 24자). 없으면 서버 PC 이름.
+- 상태: `LOBBY` / `AGENT SELECT` / `ROUND n  a:b` / `MATCH END  a:b` / `DEATHMATCH`. 사람 수와 함께 2초마다 고친다(봇 제외, 최대 10).
+- 찾기: 클라가 LAN에 방송으로 묻고(UDP 14001, 엔진 기본) 답한 Valor 서버만 보인다(이름 키가 없는 세션은 뺀다). 주소는 서버가 답한 IP:포트.
+- 막히면: 서버 PC 방화벽이 UDP 14001(알림)과 7777(게임)을 허용해야 한다. 한 PC에 서버를 둘 띄우면 두 번째는 알림 포트를 못 잡아 목록에 안 보일 수 있다(주소로는 참가 가능).
 - 서버와 클라가 같은 빌드여야 한다.
 
 ## 5. 구조
@@ -121,6 +130,7 @@
 | 부분 | 파일 | 하는 일 |
 |---|---|---|
 | 메뉴 게임 모드 | `ValorMenuGameMode` | 캐릭터 없이 컨트롤러만, 시점은 첫 PlayerStart 위(경기 맵이 배경). 데디 서버가 실수로 메뉴 모드로 열리면 경기 맵 기본 모드로 다시 연다 |
+| 같은 망 목록 | `Session/ValorLanSubsystem`, `Session/ValorLanTypes` | 서버: LAN 세션 만들기·2초마다 상태 고치기. 클라: 찾기·목록. 이름·상태 문구 규칙 |
 | 접속 관리 | `Session/ValorSessionSubsystem` | 참가(`ClientTravel`), 취소, 메뉴로, 로컬 데디 서버 띄우기·끄기(프로세스), 엔진의 네트워크·이동 실패를 문구로. 게임 인스턴스 서브시스템이라 맵이 바뀌어도 남는다 |
 | 규칙 | `Session/ValorSessionTypes` | 서버 URL, 로컬 서버 명령줄, 이름 거르기, 주소 검사, 같은 이름 번호(`Ace 2`), 키 → 글자 |
 | 화면 | `UI/ValorHUDMainMenu.cpp` | 메뉴 그리기·클릭. 대기실 안내는 `ValorHUD.cpp`, LEAVE 버튼은 설정 창 |
@@ -147,10 +157,12 @@
 |---|---|
 | `Valor.Session.Rules` | 서버 URL, 로컬 서버 명령줄(에디터·패키지), 이름 거르기, 주소 검사(포트, IPv4 0~255, IPv6 거부), 같은 이름 번호, 키 → 글자 |
 | `Valor.Tools.MenuFlow` | 맵 없이 켜서 메뉴. 실제 키로 이름 입력(Shift·`_`·공백 거름)·저장, 잘못된 포트 문구, 아무도 없는 포트 접속 중 → 취소, 설정 창 열고 Esc로 닫기, 7777을 도구가 먼저 잡은 채 START LOCAL SERVER → `PORT 7777 IS IN USE`(띄우지도 붙지도 않음), START LOCAL SERVER → 데디 서버 프로세스에 붙음(대기실 최소 1명, 내 이름) → 카운트다운 뒤 저절로 시작 → F10 → LEAVE MATCH 두 번 → 메뉴(오류 없음) → STOP LOCAL SERVER로 프로세스 종료. 캡처 `Saved/MenuFlow` |
+| `Valor.Session.Lan` | 서버 이름 거르기, 상태 문구, 목록 한 줄 |
+| `Valor.Tools.Lan.Server/ClientA/ClientB` | 같은 망 목록(4절). A: 메뉴에서 찾기 → `LAN TEST 0/10 LOBBY` → 그 줄 JOIN으로 참가. B: 사람 수가 1로 바뀐 것을 보고 참가. 실행: `Scripts/RunDediTool.sh Lan ...`(NetTools.md) |
 | `Valor.Tools.Reconnect.Server/ClientA/ClientB` | 재접속 복구(3절). 2라운드 구매 단계에 A가 밴달을 사고 나감 → 보관(크레딧·밴달·구매 1건) → 다시 참가: 팀·요원·사망·궁극기·크레딧·구매 기록·밴달 그대로 → 교전 중에 나감(A 팀 전멸) → 나가 있는 동안 진 팀 보상 → 3라운드에 돌아오면 크레딧 = 나갈 때 + 보상, 밴달 없음. 실행: `Scripts/RunDediTool.sh Reconnect ...`(NetTools.md) |
 | `Valor.Tools.DediNet.Server/ClientA/ClientB` | 데디 서버 + 클라 둘(메뉴에서 127.0.0.1로 참가). 1/2명이면 시간 없이 대기 → 2명이면 카운트다운 → 시작, 서버가 받은 이름, B 나가기(오류 없음) → 경기 중 다시 참가 → 서버가 A에게만 보내기를 멈춤(갑자기 죽은 서버 흉내) → A: 2초부터 연결 경고, 20초 뒤 `CONNECTION TIMED OUT`으로 메뉴(서버도 A를 시간 초과로 내보냄) → 서버 정상 종료(접속 닫기) → B: 바로 `CONNECTION TO THE SERVER WAS LOST`로 메뉴. 캡처 `Saved/DediNet`. 실행: `Scripts/RunDediTool.sh DediNet ...`(NetTools.md) |
 
 ## 7. 나중에
 
 - 디자인: 메뉴·대기실을 UMG로(지금은 캔버스, 영어 기본 폰트).
-- 서버 목록(같은 망 찾기), 초대·친구, NAT 통과(Steam 등 온라인 서브시스템), 맵 고르기.
+- 인터넷 서버 목록, 초대·친구, NAT 통과(Steam 등 온라인 서브시스템), 맵 고르기.

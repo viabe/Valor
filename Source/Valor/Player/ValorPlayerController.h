@@ -301,6 +301,8 @@ public:
 	void MenuStartLocalServer();
 	void MenuStopLocalServer();
 	void MenuJoin();
+	// 같은 망 서버 목록(8-3)의 JOIN: 주소 칸에 넣고 MenuJoin과 같이 참가.
+	void MenuJoinAddress(const FString& Address);
 	void MenuCancelJoin();
 	void MenuQuit();
 	void DismissMenuMessage();
@@ -356,14 +358,14 @@ public:
 	UFUNCTION(Exec)
 	void ValorCrosshairExport();
 
-	UFUNCTION(Exec)
-	void ValorSettings();
 	// 사격장(8-6): 내 명중 기록(서버 명중 확인으로 센다, 로컬). ValorRangeReset으로 지운다. 사격장 HUD가 읽는다.
 	const FValorRangeStats& GetRangeStats() const { return RangeStats; }
 
 	UFUNCTION(Exec)
 	void ValorRangeReset();
 
+	UFUNCTION(Exec)
+	void ValorSettings();
 
 	// ValorBindKey Jump V: 키 바꾸기(동작 이름은 Settings.md, 키 이름은 엔진 키 이름: SpaceBar, LeftMouseButton, MouseScrollUp, One...).
 	// ValorResetKeys: 모든 키를 기본으로. ValorKeys: 지금 키 목록을 콘솔에 쓴다.

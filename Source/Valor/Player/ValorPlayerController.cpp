@@ -191,6 +191,12 @@ void AValorPlayerController::MenuJoin()
 	}
 }
 
+void AValorPlayerController::MenuJoinAddress(const FString& Address)
+{
+	MenuAddressText = Address;
+	MenuJoin();
+}
+
 void AValorPlayerController::MenuCancelJoin()
 {
 	if (UValorSessionSubsystem* Session = UValorSessionSubsystem::Get(this))
@@ -400,13 +406,13 @@ void AValorPlayerController::ClientNotifyHitConfirmed_Implementation(const FValo
 {
 	LastHitConfirm = HitConfirm;
 	LastHitConfirmTime = GetLocalTime();
+	RangeStats.AddHit(HitConfirm.Damage, HitConfirm.HitZone, HitConfirm.bKilled);
 
 	USoundBase* Sound = HitConfirm.bKilled && KillConfirmSound ? KillConfirmSound.Get()
 		: (HitConfirm.HitZone == EValorHitZone::Head && HeadshotConfirmSound ? HeadshotConfirmSound.Get() : HitConfirmSound.Get());
 	if (Sound)
 	{
 		UGameplayStatics::PlaySound2D(this, Sound);
-	RangeStats.AddHit(HitConfirm.Damage, HitConfirm.HitZone, HitConfirm.bKilled);
 	}
 }
 
@@ -669,18 +675,18 @@ void AValorPlayerController::ValorCrosshairImport(const FString& Code)
 	ClientMessage(FString::Printf(TEXT("Crosshair imported: %s"), *ValorCrosshairCode::Make(Settings.GetCrosshair())));
 }
 
-void AValorPlayerController::ValorCrosshairExport()
-{
-	const FString Code = ValorCrosshairCode::Make(UValorUserSettings::Get().GetCrosshair());
-	FPlatformApplicationMisc::ClipboardCopy(*Code);
-	ClientMessage(FString::Printf(TEXT("Crosshair code (copied): %s"), *Code));
-}
 void AValorPlayerController::ValorRangeReset()
 {
 	RangeStats.Reset();
 	ClientMessage(TEXT("Range stats reset."));
 }
 
+void AValorPlayerController::ValorCrosshairExport()
+{
+	const FString Code = ValorCrosshairCode::Make(UValorUserSettings::Get().GetCrosshair());
+	FPlatformApplicationMisc::ClipboardCopy(*Code);
+	ClientMessage(FString::Printf(TEXT("Crosshair code (copied): %s"), *Code));
+}
 
 void AValorPlayerController::ValorSettings()
 {

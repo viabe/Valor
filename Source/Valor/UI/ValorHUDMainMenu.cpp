@@ -10,6 +10,7 @@
 #include "Engine/Font.h"
 #include "GameFramework/PlayerController.h"
 #include "Player/ValorPlayerController.h"
+#include "Session/ValorLanSubsystem.h"
 #include "Session/ValorSessionSubsystem.h"
 
 namespace ValorMainMenuHUD
@@ -17,6 +18,8 @@ namespace ValorMainMenuHUD
 	// 설계 크기(이 영역을 화면 가운데에 두고 배율로 맞춘다).
 	constexpr float DesignWidth = 1400.0f;
 	constexpr float DesignHeight = 780.0f;
+	// 같은 망 서버 목록에 보이는 줄 수(8-3).
+	constexpr int32 MaxLanRows = 3;
 
 	// 캔버스 색은 선형 값(작은 값이 화면에서는 꽤 밝다).
 	const FLinearColor PanelColor(0.012f, 0.014f, 0.02f, 1.0f);
@@ -54,9 +57,9 @@ void AValorHUD::HandleMainMenuHitBox(const FString& BoxName)
 	{
 		ValorController->FocusMenuField(EValorMenuField::Address);
 	}
-	else if (BoxName == TEXT("Menu_Mode_0") || BoxName == TEXT("Menu_Mode_1"))
+	else if (BoxName == TEXT("Menu_Mode_0") || BoxName == TEXT("Menu_Mode_1") || BoxName == TEXT("Menu_Mode_2"))
 	{
-		ValorController->SetMenuHostMode(BoxName.EndsWith(TEXT("1")) ? EValorHostMode::Deathmatch : EValorHostMode::Match);
+		ValorController->SetMenuHostMode(BoxName.EndsWith(TEXT("2")) ? EValorHostMode::Range : (BoxName.EndsWith(TEXT("1")) ? EValorHostMode::Deathmatch : EValorHostMode::Match));
 	}
 	else if (BoxName == TEXT("Menu_StartServer"))
 	{
@@ -69,6 +72,23 @@ void AValorHUD::HandleMainMenuHitBox(const FString& BoxName)
 	else if (BoxName == TEXT("Menu_Join"))
 	{
 		ValorController->MenuJoin();
+	}
+	else if (BoxName == TEXT("Menu_LanRefresh"))
+	{
+		if (UValorLanSubsystem* Lan = UValorLanSubsystem::Get(this))
+		{
+			Lan->FindLanServers();
+		}
+	}
+	else if (BoxName.StartsWith(TEXT("Menu_LanJoin_")))
+	{
+		// 같은 망 서버 목록(8-3): 그 줄의 주소로 보통 참가와 같이(주소 칸에도 들어간다).
+		const UValorLanSubsystem* Lan = UValorLanSubsystem::Get(this);
+		const int32 Index = FCString::Atoi(*BoxName.RightChop(13));
+		if (Lan && Lan->GetLanServers().IsValidIndex(Index))
+		{
+			ValorController->MenuJoinAddress(Lan->GetLanServers()[Index].Address);
+		}
 	}
 	else if (BoxName == TEXT("Menu_Cancel"))
 	{
@@ -173,9 +193,9 @@ void AValorHUD::DrawMainMenu(float RequestedScale)
 
 	// === 오른쪽: 플레이 판 ===
 	const float PanelLeft = X(320.0f);
-	const float PanelTop = Y(180.0f);
+	const float PanelTop = Y(160.0f);
 	const float PanelWidth = 1080.0f * S;
-	const float PanelHeight = 600.0f * S;
+	const float PanelHeight = 620.0f * S;
 	DrawRect2D(PanelColor, PanelLeft, PanelTop, PanelWidth, PanelHeight, 0.95f);
 	const float Left = PanelLeft + (28.0f * S);
 	const float Inner = PanelWidth - (56.0f * S);
@@ -199,29 +219,59 @@ void AValorHUD::DrawMainMenu(float RequestedScale)
 	DrawShadowedText(FString::Printf(TEXT("SERVER IP OR IP:PORT (DEFAULT PORT %d)   |   CTRL+V PASTES   |   ENTER JOINS   |   SAME GAME BUILD AS THE SERVER"), ValorSession::DefaultPort),
 		HintColor, FieldX, PY(226.0f), SmallFont, S, 0.0f);
 
+	// 같은 망 서버 목록(8-3): 처음 열릴 때 저절로 찾고, REFRESH로 다시. 줄마다 JOIN.
+	if (UValorLanSubsystem* Lan = UValorLanSubsystem::Get(this))
+	{
+		if (!Lan->HasSearched() && !Lan->IsSearching())
+		{
+			Lan->FindLanServers();
+		}
+		DrawHeader(TEXT("SERVERS ON THIS NETWORK (LAN)"), Left, Inner, PY(262.0f));
+		DrawButton(Left + Inner - (160.0f * S), PY(262.0f) - (6.0f * S), 160.0f * S, 30.0f * S, Lan->IsSearching() ? TEXT("SEARCHING...") : TEXT("REFRESH"), false, TEXT("Menu_LanRefresh"), SmallFont);
+		const TArray<FValorLanServer>& LanServers = Lan->GetLanServers();
+		const float RowHeight = 34.0f * S;
+		if (LanServers.IsEmpty())
+		{
+			DrawCenteredText(Lan->IsSearching() ? TEXT("LOOKING FOR SERVERS...") : TEXT("NO SERVERS FOUND.  START ONE WITH  -server  ON A PC IN THE SAME NETWORK, OR JOIN BY ADDRESS."),
+				HintColor, Left, PY(300.0f), RowHeight, SmallFont, S, 0.0f);
+		}
+		for (int32 Index = 0; Index < FMath::Min(LanServers.Num(), ValorMainMenuHUD::MaxLanRows); ++Index)
+		{
+			const FValorLanServer& Server = LanServers[Index];
+			const float RowY = PY(300.0f) + (Index * (RowHeight + (6.0f * S)));
+			DrawRect2D(FLinearColor(0.08f, 0.1f, 0.12f, 1.0f), Left, RowY, Inner - (180.0f * S), RowHeight, 1.0f);
+			DrawCenteredText(ValorLanRules::FormatRow(Server), FLinearColor::White, Left + (12.0f * S), RowY, RowHeight, SmallFont, MenuTextScale, 0.0f);
+			DrawCenteredText(Server.Address, HintColor, Left + Inner - (420.0f * S), RowY, RowHeight, SmallFont, S, 0.0f);
+			DrawButton(Left + Inner - (160.0f * S), RowY, 160.0f * S, RowHeight, TEXT("JOIN"), true, FName(*FString::Printf(TEXT("Menu_LanJoin_%d"), Index)), SmallFont);
+		}
+	}
+
 	// 로컬 데디 서버(개발용): 서버 실행 파일이 있을 때만.
 	if (Session && Session->CanStartLocalServer())
 	{
-		DrawHeader(TEXT("LOCAL SERVER (DEV)"), Left, Inner, PY(280.0f));
+		DrawHeader(TEXT("LOCAL SERVER (DEV)"), Left, Inner, PY(432.0f));
 		const EValorHostMode HostMode = ValorController->GetMenuHostMode();
-		DrawCenteredText(TEXT("MODE"), LabelColor, Left, PY(320.0f), FieldHeight, SmallFont, MenuTextScale, 0.0f);
-		const float ModeWidth = 214.0f * S;
-		DrawButton(FieldX, PY(320.0f), ModeWidth, FieldHeight, TEXT("MATCH"), HostMode == EValorHostMode::Match, TEXT("Menu_Mode_0"), SmallFont);
-		DrawButton(FieldX + ModeWidth + (12.0f * S), PY(320.0f), ModeWidth, FieldHeight, TEXT("DEATHMATCH"), HostMode == EValorHostMode::Deathmatch, TEXT("Menu_Mode_1"), SmallFont);
+		DrawCenteredText(TEXT("MODE"), LabelColor, Left, PY(472.0f), FieldHeight, SmallFont, MenuTextScale, 0.0f);
+		const float ModeWidth = 138.0f * S;
+		DrawButton(FieldX, PY(472.0f), ModeWidth, FieldHeight, TEXT("MATCH"), HostMode == EValorHostMode::Match, TEXT("Menu_Mode_0"), SmallFont);
+		DrawButton(FieldX + ModeWidth + (12.0f * S), PY(472.0f), ModeWidth, FieldHeight, TEXT("DEATHMATCH"), HostMode == EValorHostMode::Deathmatch, TEXT("Menu_Mode_1"), SmallFont);
+		DrawButton(FieldX + ((ModeWidth + (12.0f * S)) * 2.0f), PY(472.0f), ModeWidth, FieldHeight, TEXT("RANGE"), HostMode == EValorHostMode::Range, TEXT("Menu_Mode_2"), SmallFont);
 		const bool bRunning = Session->IsLocalServerRunning();
-		DrawButton(FieldX + (ModeWidth * 2.0f) + (24.0f * S), PY(320.0f), 240.0f * S, FieldHeight, bRunning ? TEXT("STOP LOCAL SERVER") : TEXT("START LOCAL SERVER"),
+		DrawButton(FieldX + (ModeWidth * 3.0f) + (36.0f * S), PY(472.0f), 240.0f * S, FieldHeight, bRunning ? TEXT("STOP LOCAL SERVER") : TEXT("START LOCAL SERVER"),
 			!bRunning, bRunning ? TEXT("Menu_StopServer") : TEXT("Menu_StartServer"), SmallFont);
 		const FString LocalAddress = Session->GetLocalAddress();
 		const FString Hint = bRunning
 			? FString::Printf(TEXT("DEDICATED SERVER RUNNING ON THIS PC.  OTHERS JOIN WITH  %s  (UDP %d)   |   LOG: Saved/Logs/LocalServer.log"), LocalAddress.IsEmpty() ? TEXT("THIS PC'S IP") : *LocalAddress, ValorSession::DefaultPort)
 			: (HostMode == EValorHostMode::Match
 				? TEXT("STARTS A DEDICATED SERVER ON THIS PC AND JOINS IT. MATCH STARTS 10 S AFTER THE FIRST PLAYER JOINS.")
+				: HostMode == EValorHostMode::Range
+				? TEXT("PRACTICE RANGE: SHOP ALWAYS OPEN, CREDITS NEVER RUN OUT, 3 TARGET BOTS (ValorBotMode Strafe / Fight), RESPAWN 2 S.")
 				: TEXT("STARTS A DEDICATED DEATHMATCH SERVER ON THIS PC AND JOINS IT. RESPAWN, JOIN ANY TIME."));
-		DrawShadowedText(Hint, HintColor, FieldX, PY(370.0f), SmallFont, S, 0.0f);
+		DrawShadowedText(Hint, HintColor, FieldX, PY(522.0f), SmallFont, S, 0.0f);
 	}
 
 	// 상태: 접속 중(취소) / 실패·입력 오류(확인).
-	const float StatusY = PY(480.0f);
+	const float StatusY = PY(556.0f);
 	const float StatusHeight = 56.0f * S;
 	const FString& Error = ValorController->GetMenuMessage().IsEmpty() && Session ? Session->GetLastError() : ValorController->GetMenuMessage();
 	if (Session && Session->IsConnecting())
