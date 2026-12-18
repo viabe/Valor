@@ -183,6 +183,9 @@ private:
 	// 항복 투표(7-3, ValorHUDSurrender.cpp): 왼쪽 가운데에 우리 팀 투표(시작한 사람·찬성 수·남은 시간·F5/F6), 끝난 결과, 시작할 수 없는 이유.
 	void DrawSurrenderVote(float UIScale);
 
+	// 잠수 경고(8-2, ValorHUDAfk.cpp): 곧 내보낸다는 경고와 남은 초(화면 위쪽 가운데).
+	void DrawAfkWarning(float CenterX, float CenterY, float UIScale);
+
 	// 요원 선택 창: 요원 카드(이름·스킬 네 칸), 팀원 선택 상황, LOCK IN 버튼.
 	void DrawAgentSelect(float CenterX, float UIScale);
 

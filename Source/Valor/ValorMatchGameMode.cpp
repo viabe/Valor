@@ -9,6 +9,7 @@
 #include "Components/ValorCombatComponent.h"
 #include "Engine/PlayerStartPIE.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/ValorBotController.h"
@@ -101,6 +102,16 @@ void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Option
 	if (UGameplayStatics::HasOption(Options, TEXT("SurrenderRound")))
 	{
 		SurrenderMinRound = FMath::Max(UGameplayStatics::GetIntOption(Options, TEXT("SurrenderRound"), SurrenderMinRound), 1);
+	}
+
+	// 잠수 감지(8-2, ?AfkSeconds=90). 0이면 끔.
+	if (UGameplayStatics::HasOption(Options, TEXT("AfkSeconds")))
+	{
+		AfkKickSeconds = FMath::Max(static_cast<float>(UGameplayStatics::GetIntOption(Options, TEXT("AfkSeconds"), 0)), 0.0f);
+	}
+	if (AfkKickSeconds > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(AfkTimerHandle, this, &AValorMatchGameMode::CheckAfkPlayers, 1.0f, true);
 	}
 
 	// 연습용 봇 설정(?BotMode=Fight?BotSkill=Hard). 모르는 값은 무시한다.
@@ -550,6 +561,62 @@ void AValorMatchGameMode::RefreshDisconnectedView()
 		View.UltimatePoints = Saved->GetUltimatePoints();
 	}
 	ValorGameState->SetDisconnectedPlayers(Views);
+}
+
+// ======================================================================================
+// 잠수 감지(8-2)
+// ======================================================================================
+
+void AValorMatchGameMode::CheckAfkPlayers()
+{
+	UWorld* World = GetWorld();
+	const AValorGameState* ValorGameState = GetValorGameState();
+	if (!World || !ValorGameState || AfkKickSeconds <= 0.0f)
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	TArray<AValorPlayerController*> ToKick;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		AValorPlayerController* Controller = Cast<AValorPlayerController>(It->Get());
+		const AValorPlayerState* PlayerState = Controller ? Controller->GetPlayerState<AValorPlayerState>() : nullptr;
+		if (!PlayerState || PlayerState->IsABot() || PlayerState->GetTeam() == EValorTeam::None)
+		{
+			continue;
+		}
+		const AValorCharacter* Character = Cast<AValorCharacter>(Controller->GetPawn());
+		const bool bCount = ValorAfkRules::ShouldCountIdle(CurrentPhase, Character && Character->IsAlive());
+		// 세지 않는 동안은 입력이 있는 것으로 친다(라운드가 시작되면 0초부터).
+		if (!bCount)
+		{
+			Controller->ResetActivity(Now);
+		}
+		const EValorAfkState State = bCount ? ValorAfkRules::Evaluate(static_cast<float>(Now - Controller->GetLastActivityServerTime()), AfkKickSeconds) : EValorAfkState::Active;
+		if (State == EValorAfkState::Kick)
+		{
+			ToKick.Add(Controller);
+		}
+		else if ((State == EValorAfkState::Warning) != Controller->bAfkWarned)
+		{
+			Controller->bAfkWarned = State == EValorAfkState::Warning;
+			// 서버 월드 시간 기준(클라는 GameState의 서버 시간으로 남은 초를 센다).
+			Controller->ClientAfkWarning(Controller->bAfkWarned ? static_cast<float>(Controller->GetLastActivityServerTime() + AfkKickSeconds) : -1.0f);
+		}
+	}
+
+	for (AValorPlayerController* Controller : ToKick)
+	{
+		const AValorPlayerState* PlayerState = Controller->GetPlayerState<AValorPlayerState>();
+		UE_LOG(LogValorMatch, Log, TEXT("%s: %.0f초 동안 입력이 없어 내보냄"), PlayerState ? *PlayerState->GetPlayerName() : TEXT("?"), AfkKickSeconds);
+		// 엔진 KickPlayer는 캐릭터를 바로 지우므로, 나간 사람처럼 먼저 캐릭터를 그 자리에 남긴다(8-1).
+		HandlePawnLeavingGame(*Controller);
+		TryAbandonPawn(*Controller);
+		if (GameSession)
+		{
+			GameSession->KickPlayer(Controller, FText::FromString(ValorAfkRules::GetKickReason()));
+		}
+	}
 }
 
 // ======================================================================================

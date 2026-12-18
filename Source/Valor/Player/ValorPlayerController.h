@@ -254,6 +254,21 @@ public:
 	UFUNCTION(Exec)
 	void ValorSurrenderNo();
 
+	// === 잠수 감지(8-2) ===
+	// 서버: 마지막으로 입력이 있었던 서버 시각(클라가 알린다). 잠수 시간을 세지 않는 동안은 게임 모드가 지금으로 맞춘다.
+	double GetLastActivityServerTime() const { return LastActivityServerTime; }
+	void ResetActivity(double ServerTime) { LastActivityServerTime = ServerTime; }
+	// 서버: 경고를 보냈는가(같은 경고를 거듭 보내지 않는다).
+	bool bAfkWarned = false;
+	// 클라: 내보낼 서버 시각(경고 중), 없으면 음수.
+	float GetAfkKickServerTime() const { return AfkKickServerTime; }
+
+	UFUNCTION(Client, Reliable)
+	void ClientAfkWarning(float KickServerTime);
+
+	// 서버가 내보낼 때(엔진 GameSession::KickPlayer). 이유를 메뉴에 보이도록 세션에 남긴다.
+	virtual void ClientWasKicked_Implementation(const FText& KickReason) override;
+
 	// === 대기실 팀 바꾸기(7-7) ===
 	// 상대 팀으로 옮긴다(대기실에서만, 서버가 판정). 설정 창 SWITCH TEAM 버튼, 콘솔 ValorSwitchTeam. 결과는 채팅 창 안내.
 	void SwitchTeam();
@@ -519,6 +534,14 @@ private:
 	// 대기실 팀 바꾸기(7-7).
 	UFUNCTION(Server, Reliable)
 	void ServerSwitchTeam();
+
+	// 잠수 감지(8-2): 클라는 입력이 있으면 1초에 한 번까지 서버에 알린다.
+	UFUNCTION(Server, Unreliable)
+	void ServerNotifyActivity();
+	void NoteLocalActivity();
+	double LastActivityServerTime = 0.0;
+	double LastActivityReportTime = -1.0;
+	float AfkKickServerTime = -1.0f;
 
 	FValorSurrenderVoteView SurrenderVoteView;
 	double SurrenderVoteReceivedTime = -1.0;

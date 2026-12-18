@@ -49,6 +49,9 @@ public:
 	const FString& GetLastError() const { return LastError; }
 	void ClearLastError() { LastError.Reset(); }
 
+	// 서버가 끊기 전에 알려 준 이유(내보냄 등, 8-2). 곧 오는 끊김 알림이 일반 문구 대신 이것을 보여 준다.
+	void SetPendingDisconnectReason(const FString& Reason) { PendingDisconnectReason = Reason; }
+
 	// 이 컴퓨터의 주 IP(로컬 서버에 다른 사람이 들어올 때 칠 주소). 처음 한 번 구한다.
 	const FString& GetLocalAddress() const { return LocalAddress; }
 
@@ -71,6 +74,7 @@ private:
 	FDelegateHandle TravelFailureHandle;
 
 	FString LastError;
+	FString PendingDisconnectReason;
 	FString LocalAddress;
 	FString ConnectingAddress;
 

@@ -263,6 +263,12 @@ void UValorSessionSubsystem::HandleNetworkFailure(UWorld* World, UNetDriver* Net
 		Reason = TEXT("CONNECTION TO THE SERVER WAS LOST");
 		break;
 	}
+	// 서버가 이유를 먼저 알려 줬으면(내보냄) 그것을 보인다.
+	if (!PendingDisconnectReason.IsEmpty())
+	{
+		Reason = PendingDisconnectReason;
+		PendingDisconnectReason.Reset();
+	}
 	LastError = Reason;
 	ConnectingAddress.Reset();
 	UE_LOG(LogValorSession, Warning, TEXT("네트워크 실패 %s: %s (%s)"), ENetworkFailure::ToString(FailureType), *ErrorString, *Reason);

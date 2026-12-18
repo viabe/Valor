@@ -216,6 +216,12 @@ void AValorPlayerController::DismissMenuMessage()
 
 bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 {
+	// 잠수 감지(8-2): 키·버튼 누름과 마우스 이동은 입력이 있는 것으로 본다.
+	if (IsLocalController() && (Params.Event == IE_Pressed || (Params.Key.IsAnalog() && FMath::Abs(Params.Delta.X) + FMath::Abs(Params.Delta.Y) > 0.01)))
+	{
+		NoteLocalActivity();
+	}
+
 	// 설정 창 KEYS 탭에서 키를 기다리는 중: 누른 키를 묶고 게임·클릭으로 넘기지 않는다.
 	// 마우스 이동(축)은 그대로 넘겨 커서가 움직이게 한다. ~(콘솔)도 넘긴다.
 	if (IsLocalController() && bSettingsOpen && KeyCaptureAction != EValorKeyAction::Count && Params.Event == IE_Pressed && !Params.Key.IsAnalog()
@@ -837,6 +843,47 @@ void AValorPlayerController::ClientSurrenderNotice_Implementation(const FString&
 {
 	SurrenderNotice = Notice;
 	SurrenderNoticeTime = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+}
+
+// ======================================================================================
+// 잠수 감지(8-2)
+// ======================================================================================
+
+void AValorPlayerController::NoteLocalActivity()
+{
+	const UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() != NM_Client)
+	{
+		return;
+	}
+	const double Now = World->GetRealTimeSeconds();
+	if (LastActivityReportTime < 0.0 || Now - LastActivityReportTime >= 1.0)
+	{
+		LastActivityReportTime = Now;
+		ServerNotifyActivity();
+	}
+}
+
+void AValorPlayerController::ServerNotifyActivity_Implementation()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		LastActivityServerTime = World->GetTimeSeconds();
+	}
+}
+
+void AValorPlayerController::ClientAfkWarning_Implementation(float KickServerTime)
+{
+	AfkKickServerTime = KickServerTime;
+}
+
+void AValorPlayerController::ClientWasKicked_Implementation(const FText& KickReason)
+{
+	Super::ClientWasKicked_Implementation(KickReason);
+	if (UValorSessionSubsystem* Session = UValorSessionSubsystem::Get(this))
+	{
+		Session->SetPendingDisconnectReason(KickReason.ToString());
+	}
 }
 
 // ======================================================================================

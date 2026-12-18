@@ -230,6 +230,35 @@ namespace ValorSurrenderRules
 	VALOR_API bool IsChatCommand(const FString& Text);
 }
 
+// 잠수 감지(8-2) 상태.
+enum class EValorAfkState : uint8
+{
+	Active,
+	// 곧 내보낸다(화면에 경고).
+	Warning,
+	// 내보낸다.
+	Kick
+};
+
+// 잠수 감지(8-2). 서버 URL ?AfkSeconds=N(0이면 끔, 기본 끔). 라운드 중에 살아 있는 사람이 N초 동안 아무 입력이 없으면 내보낸다.
+// 마지막 15초(N의 절반보다 길지 않게)는 화면에 경고. 입력: 키·마우스 버튼 누름, 마우스 이동(클라가 1초에 한 번까지 서버에 알린다).
+// 나간 사람처럼 자리·캐릭터가 남으므로 다시 들어올 수 있다.
+namespace ValorAfkRules
+{
+	constexpr float DefaultWarningSeconds = 15.0f;
+
+	// 잠수 시간을 세는가: 구매·교전·설치 뒤 단계에 살아 있을 때만(죽어서 관전하거나 요원 선택·결과 화면은 세지 않는다).
+	VALOR_API bool ShouldCountIdle(EValorRoundPhase Phase, bool bAlive);
+
+	// 경고를 시작하는 잠수 시간.
+	VALOR_API float GetWarningStart(float KickSeconds, float WarningSeconds = DefaultWarningSeconds);
+
+	VALOR_API EValorAfkState Evaluate(float IdleSeconds, float KickSeconds, float WarningSeconds = DefaultWarningSeconds);
+
+	// 내보낼 때 그 사람 메뉴에 보이는 이유.
+	VALOR_API FString GetKickReason();
+}
+
 // 대기실 팀 바꾸기(7-7)를 할 수 없는 이유(None이면 바꿀 수 있다).
 enum class EValorTeamSwitchBlock : uint8
 {

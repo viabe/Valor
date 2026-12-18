@@ -156,6 +156,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Surrender", meta=(ClampMin="1"))
 	int32 SurrenderMinRound = ValorSurrenderRules::DefaultMinRound;
 
+	// 잠수 감지(8-2): 이만큼(초) 입력이 없으면 내보낸다. 0이면 끔(기본). URL ?AfkSeconds=90.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Afk", meta=(ClampMin="0.0"))
+	float AfkKickSeconds = 0.0f;
+
 	// 투표 시간(초). URL ?SurrenderVoteTime=로 바꿀 수 있다.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Surrender", meta=(ClampMin="1.0"))
 	float SurrenderVoteSeconds = ValorSurrenderRules::DefaultVoteSeconds;
@@ -355,6 +359,10 @@ private:
 
 	// 나간 사람이 남긴 캐릭터(8-1). 다음 라운드 시작·경기 정리에 치운다.
 	TArray<TWeakObjectPtr<AValorCharacter>> AbandonedPawns;
+
+	// 잠수 감지(8-2): 1초마다 사람마다 잠수 시간을 보고 경고·내보내기.
+	FTimerHandle AfkTimerHandle;
+	void CheckAfkPlayers();
 	AValorPlayerState* FindDisconnectedPlayerById(const FUniqueNetIdRepl& UniqueId) const;
 	// 남은 캐릭터를 모두 치운다. bCaptureLoadout이면 살아 있는 캐릭터의 장비를 그 사람의 보관 기록으로 옮긴다(살아남은 사람처럼 다음 라운드에 가져간다).
 	void ClearAbandonedPawns(bool bCaptureLoadout);

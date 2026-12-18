@@ -219,6 +219,37 @@ namespace ValorSurrenderRules
 	}
 }
 
+namespace ValorAfkRules
+{
+	bool ShouldCountIdle(EValorRoundPhase Phase, bool bAlive)
+	{
+		return bAlive && (Phase == EValorRoundPhase::BuyPhase || Phase == EValorRoundPhase::Combat || Phase == EValorRoundPhase::SpikePlanted);
+	}
+
+	float GetWarningStart(float KickSeconds, float WarningSeconds)
+	{
+		return KickSeconds - FMath::Min(WarningSeconds, KickSeconds * 0.5f);
+	}
+
+	EValorAfkState Evaluate(float IdleSeconds, float KickSeconds, float WarningSeconds)
+	{
+		if (KickSeconds <= 0.0f)
+		{
+			return EValorAfkState::Active;
+		}
+		if (IdleSeconds >= KickSeconds)
+		{
+			return EValorAfkState::Kick;
+		}
+		return IdleSeconds >= GetWarningStart(KickSeconds, WarningSeconds) ? EValorAfkState::Warning : EValorAfkState::Active;
+	}
+
+	FString GetKickReason()
+	{
+		return TEXT("YOU WERE KICKED FOR INACTIVITY (AFK)");
+	}
+}
+
 namespace ValorLobbyRules
 {
 	EValorTeamSwitchBlock CanSwitchTeam(EValorRoundPhase Phase, int32 RoundNumber, EValorTeam CurrentTeam, int32 TargetTeamCount, int32 TeamSizeLimit)
