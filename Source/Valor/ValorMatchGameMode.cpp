@@ -741,6 +741,7 @@ void AValorMatchGameMode::ConcedeMatch(EValorTeam SurrenderingTeam)
 	// 점수는 그대로 두고 경기를 끝낸다(결과 화면이 "SURRENDERED"를 보인다). 설치된 스파이크는 터지지 않는다(단계 타이머를 바꾼다).
 	ValorGameState->SetMatchWinner(Winner);
 	ValorGameState->SetSurrenderedTeam(SurrenderingTeam);
+	FinishMatchSummary(Winner);
 	UE_LOG(LogValorMatch, Log, TEXT("경기 종료: %s 항복, %s 승리 %d:%d"), SurrenderingTeam == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"),
 		Winner == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"), ScoreA, ScoreB);
 	SetPhase(EValorRoundPhase::MatchEnd, MatchEndSeconds);
@@ -921,6 +922,7 @@ void AValorMatchGameMode::BeginRound()
 	const EValorTeam AttackingTeam = ValorMatchRules::GetAttackingTeam(RoundNumber, RoundsPerHalf);
 	ValorGameState->SetRoundNumber(RoundNumber, AttackingTeam);
 	ValorGameState->SetRoundResult(EValorTeam::None, EValorRoundEndReason::None);
+	SnapshotRoundStartScores();
 
 	if (bEconomyReset)
 	{
@@ -1053,6 +1055,7 @@ void AValorMatchGameMode::EndRound(EValorTeam Winner, EValorRoundEndReason Reaso
 
 	ValorGameState->SetTeamScores(ScoreA, ScoreB);
 	ValorGameState->SetRoundResult(Winner, Reason);
+	RecordRoundSummary(Winner, Reason);
 	UE_LOG(LogValorMatch, Log, TEXT("라운드 %d 종료: %s 승리(%s), 점수 %d:%d"), RoundNumber, Winner == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"),
 		*UEnum::GetValueAsString(Reason), ScoreA, ScoreB);
 
@@ -1060,6 +1063,7 @@ void AValorMatchGameMode::EndRound(EValorTeam Winner, EValorRoundEndReason Reaso
 	if (MatchWinner != EValorTeam::None)
 	{
 		ValorGameState->SetMatchWinner(MatchWinner);
+		FinishMatchSummary(MatchWinner);
 		UE_LOG(LogValorMatch, Log, TEXT("경기 종료: %s 승리 %d:%d"), MatchWinner == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"), ScoreA, ScoreB);
 		SetPhase(EValorRoundPhase::MatchEnd, MatchEndSeconds);
 		return;
@@ -1086,6 +1090,7 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 		ValorGameState->SetTeamScores(0, 0);
 		ValorGameState->SetMatchWinner(EValorTeam::None);
 		ValorGameState->SetSurrenderedTeam(EValorTeam::None);
+		ValorGameState->ClearMatchSummary();
 		ValorGameState->SetRoundResult(EValorTeam::None, EValorRoundEndReason::None);
 		// 0라운드(경기 전). 공수는 1라운드와 같게 둬서 대기 중 스폰과 1라운드 스폰이 같은 쪽이다.
 		ValorGameState->SetRoundNumber(0, ValorMatchRules::GetAttackingTeam(1, RoundsPerHalf));
@@ -1159,6 +1164,7 @@ void AValorMatchGameMode::ResetMatch()
 		ValorGameState->SetTeamScores(0, 0);
 		ValorGameState->SetMatchWinner(EValorTeam::None);
 		ValorGameState->SetSurrenderedTeam(EValorTeam::None);
+		ValorGameState->ClearMatchSummary();
 	}
 
 	TArray<AController*> Controllers;

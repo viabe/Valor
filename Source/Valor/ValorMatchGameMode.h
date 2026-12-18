@@ -291,6 +291,14 @@ private:
 	void CancelSurrenderVotes(bool bResetUsage);
 	// 통과: 경기를 끝내고 상대 팀 승리.
 	void ConcedeMatch(EValorTeam SurrenderingTeam);
+
+	// 라운드 기록·MVP(8-4, ValorMatchGameModeSummary.cpp): 라운드 시작 점수를 적어 두고, 라운드 끝에 기록 한 칸, 경기 끝에 MVP.
+	void SnapshotRoundStartScores();
+	void RecordRoundSummary(EValorTeam Winner, EValorRoundEndReason Reason);
+	void FinishMatchSummary(EValorTeam Winner);
+	void GatherSummaryPlayers(TArray<AValorPlayerState*>& OutPlayers) const;
+	TMap<TWeakObjectPtr<AValorPlayerState>, int32> RoundStartCombatScores;
+
 	bool IsRoundLive() const { return CurrentPhase == EValorRoundPhase::Combat || CurrentPhase == EValorRoundPhase::SpikePlanted; }
 
 	// 스킬: 요원 지정(없으면 기본 요원), 라운드 시작 충전, 궁극기 포인트, 캐릭터에 스킬 부여.

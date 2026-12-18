@@ -178,3 +178,12 @@
 - F5/F6은 투표 창이 떠 있고 아직 투표하지 않았을 때만 투표로 쓴다(키 바꾸기에서 F5/F6을 다른 동작에 묶었어도 그때는 투표가 먼저). 채팅을 쓰는 중에는 글자로 들어간다.
 - 구조: 규칙 `ValorSurrenderRules`(ValorMatchTypes), 서버 `AValorMatchGameMode::HandleSurrenderVote`(팀별 상태, 시간 끝 타이머, 접속·나감에 다시 세기, 경기 끝·대기실로 돌아갈 때 지움), 화면 `UI/ValorHUDSurrender.cpp`.
 - 확인: 단위 테스트 `Valor.Match.Rules.Surrender`(반 나누기, 단계, 시작 조건, 만장일치·시간 끝·반대), 도구 `Valor.Tools.Surrender.Server/ClientA/ClientB`(NetTools.md).
+
+## 14. 라운드 기록·MVP(8-4)
+
+- 점수판 제목 아래 라운드 줄: 끝난 라운드마다 한 칸, 이긴 팀 색(아군 청록 / 상대 빨강)에 끝난 이유 글자(`E` 전멸, `D` 해체, `S` 폭발, `T` 시간). 공수가 바뀐 곳(전반 끝·연장)은 띄운다. 칸이 많으면(연장) 줄여서 한 줄에 넣는다.
+- 라운드 MVP: 그 라운드에 전투 점수를 가장 많이 얻은 사람(진 팀이어도). 라운드 결과 배너 아래 금색 `ROUND MVP  이름`. 아무도 점수를 얻지 못했으면 없음.
+- 경기 MVP(이긴 팀 1등)·팀 MVP(진 팀 1등): 경기 전체 전투 점수 기준. 결과 화면에 저절로 뜨는 점수판의 이름 뒤에 금색 `MATCH MVP` / `TEAM MVP`. 항복으로 끝나도 같다. 나가 있는 사람(7-2)도 후보.
+- 같은 점수면 처치 많은 쪽 → 죽음 적은 쪽 → 이름 순. 0점은 MVP가 아니다.
+- 서버: 라운드 시작에 사람마다 전투 점수를 적어 두고(`AValorMatchGameMode::SnapshotRoundStartScores`), 라운드 끝에 기록 한 칸(`FValorRoundRecord`: 승리 팀·이유·공격 팀·MVP 이름)을 GameState에 쌓아 복제한다. 이름으로 두어 나간 사람도 남는다. 대기실로 돌아가거나 새 경기를 시작하면 지운다. 규칙은 `ValorMatchSummary.h`, 서버 쪽은 `ValorMatchGameModeSummary.cpp`.
+- 확인: 단위 테스트 `Valor.Match.Summary`, 도구 `Valor.Tools.MatchSummary.Server/ClientA/ClientB`(NetTools.md).

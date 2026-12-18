@@ -25,6 +25,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `LobbyTeam` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=12?SelectTime=30` |
 | `Reconnect` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=25?RoundTime=40?RoundEndTime=2?MatchEndTime=3?WinRounds=4` |
 | `Surrender` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=2?BuyTime=20?RoundTime=60?RoundEndTime=1?MatchEndTime=3?WinRounds=3?SurrenderRound=2?SurrenderVoteTime=6` |
+| `MatchSummary` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=1?RoundTime=30?RoundEndTime=2?MatchEndTime=4?WinRounds=2` |
 
 - 스크립트는 서버가 포트를 열면 A를, A가 서버에 들어가면 B를 띄운다(로그를 보고 기다린다). 셋이 끝나면 각자의 결과와 도구 로그 줄을 보여 주고, 셋 다 통과하면 종료 코드 0.
 - 한 번에 2~3분 걸린다. 창 둘이 뜬다(가상 그림자·Lumen은 끔).
@@ -44,6 +45,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `Reconnect`(Menu.md 3절) | 1라운드 구매 단계 건너뛰고 교전 시작에 A를 죽임. 2라운드 구매 단계에 A에게 크레딧 4000·궁극기 2를 주고 밴달을 사 줌. A가 나가면 보관 기록(크레딧·밴달·구매 1건), 돌아오면 그대로인지 확인하고 구매 단계를 건너뜀. A가 교전 중에 나가면 진 팀 보상이 보관 기록에 들어가는지, 3라운드에 돌아오면 크레딧 = 나갈 때 + 보상, 밴달 없음 | 밴달이 보이면 나감 → 다시 참가해 내 화면의 팀·요원·사망·궁극기·크레딧·밴달 확인 → 교전이 시작되면 나감 → 다시 참가 | A가 두 번 나갔다 돌아오는 것을 보고(사람 수 2→1→2), 나가 있을 때마다 점수판 `DISCONNECTED` 목록에 A(7-7), 돌아오면 목록에서 빠짐, 돌아온 A의 사망 기록 확인 |
 | `LobbyTeam`(Menu.md 2절) | A가 B 팀으로 왔다가(살아서 다시 섬) 돌아가는 것을 봄. A가 나가면 끝 | B가 오면 팀 바꾸기 → B와 같은 팀, 새 캐릭터, 채팅 창 `YOU JOINED` → 다시 바꿔 원래 팀 → 요원 선택이 시작되면 바꾸기 → `ONLY ... IN THE LOBBY` 거부, 팀 그대로 → 나감 | 서버와 같은 확인, A가 나가면 나감 |
 | `Surrender`(Match.md 13절) | 대기실에서 B를 A 팀으로 옮김(만장일치를 보려고. 상대 팀은 비어 있음). 라운드는 서버가 건너뜀. 1라운드: 투표 없음. 2라운드: 투표가 끝나고(실패) 같은 반에 두 번째 투표 없음. 3라운드(후반): 항복 통과 → 경기 끝(TeamA 항복, TeamB 승) → 대기실에서 항복 표시·반 기록 지움 | 1라운드 항복 → `FROM ROUND 2` 거부. 2라운드 항복(찬성 1/2) → 실패 결과 → 다시 항복 → `ALREADY VOTED THIS HALF`. 3라운드 팀 채팅 `/ff`로 항복(채팅 줄로는 안 옴) → 결과 화면(우리 팀 항복) | 2라운드: 투표 창(아직 안 함) → 실제 F6 → 내 반대로 실패. 3라운드: 실제 F5 → 통과, 결과 화면 |
+| `MatchSummary`(Match.md 14절) | 교전 시작에 전투 점수를 주고(1라운드 A 50·B 300, 2라운드 A 250·B 200) A를 죽여 B 팀 2:0. 라운드 기록 2칸(B 팀 승, 전멸), 라운드 MVP NetB → NetA, 경기 MVP NetB, 팀 MVP NetA. 대기실에서 지움 | 1라운드 끝 `ROUND MVP NetB` 캡처, 결과 화면(점수판 라운드 줄·MVP 표시) 캡처, 대기실에서 지워진 것 확인 → 나감 | A와 같음. 캡처 `Saved/MatchSummary` |
 | `DediNet`(Menu.md) | 대기실 1/2 → 2/2 카운트다운 → 시작, 받은 이름, A에게만 보내기를 멈춤(죽은 서버 흉내), 정상 종료 | 연결 경고 → 20초 뒤 `TIMED OUT`으로 메뉴 | 나갔다 다시 참가, 정상 종료 시 바로 `LOST`로 메뉴 |
 
 ## 새 도구 만들기

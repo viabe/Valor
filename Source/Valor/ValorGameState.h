@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
 #include "ValorMatchTypes.h"
+#include "ValorMatchSummary.h"
 #include "Weapons/Data/ValorWeaponDataAsset.h"
 #include "ValorGameState.generated.h"
 
@@ -169,6 +170,14 @@ public:
 	const TArray<FValorDisconnectedPlayerView>& GetDisconnectedPlayers() const { return DisconnectedPlayers; }
 	void SetDisconnectedPlayers(const TArray<FValorDisconnectedPlayerView>& Players);
 
+	// 라운드 기록·MVP(8-4). 서버 GameMode가 라운드 끝에 쌓고 새 경기에 지운다.
+	const TArray<FValorRoundRecord>& GetRoundHistory() const { return RoundHistory; }
+	const FString& GetMatchMvpName() const { return MatchMvpName; }
+	const FString& GetTeamMvpName() const { return TeamMvpName; }
+	void AddRoundRecord(const FValorRoundRecord& Record);
+	void SetMatchMvps(const FString& MatchMvp, const FString& TeamMvp);
+	void ClearMatchSummary();
+
 	// 이번 단계 남은 시간(초). 시간 제한이 없으면 -1.
 	float GetPhaseTimeRemaining() const;
 
@@ -260,6 +269,17 @@ protected:
 
 	UPROPERTY(Replicated)
 	TArray<FValorDisconnectedPlayerView> DisconnectedPlayers;
+
+	// 라운드 기록(8-4). 연장까지 많아야 수십 칸이라 배열째 복제한다.
+	UPROPERTY(Replicated)
+	TArray<FValorRoundRecord> RoundHistory;
+
+	// 경기 MVP(이긴 팀에서 전투 점수 1등)와 팀 MVP(진 팀 1등). 경기 끝에 정한다.
+	UPROPERTY(Replicated)
+	FString MatchMvpName;
+
+	UPROPERTY(Replicated)
+	FString TeamMvpName;
 
 private:
 	void BuildShopCatalog();

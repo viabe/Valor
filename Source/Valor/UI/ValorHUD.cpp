@@ -961,7 +961,10 @@ void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
 	// 경기 중에 나가 자리가 남아 있는 사람(7-7): 팀 줄 아래에 DISCONNECTED로.
 	const TArray<FValorDisconnectedPlayerView>& DisconnectedRows = ValorGameState->GetDisconnectedPlayers();
 	const int32 DisconnectedCount = bRounds ? DisconnectedRows.Num() : 0;
-	const float Height = (60.0f * UIScale) + (RowHeight * (Allies.Num() + Enemies.Num() + DisconnectedCount + SectionCount + 1)) + (12.0f * UIScale);
+	// 라운드 기록 줄(8-4): 지난 라운드마다 한 칸.
+	const TArray<FValorRoundRecord>& RoundHistory = ValorGameState->GetRoundHistory();
+	const float HistoryHeight = bRounds && RoundHistory.Num() > 0 ? 30.0f * UIScale : 0.0f;
+	const float Height = (60.0f * UIScale) + HistoryHeight + (RowHeight * (Allies.Num() + Enemies.Num() + DisconnectedCount + SectionCount + 1)) + (12.0f * UIScale);
 	float Y = FMath::Max(20.0f * UIScale, CenterY - (Height * 0.5f));
 	DrawRect2D(FLinearColor::Black, Left, Y, Width, Height, 0.72f);
 
@@ -973,6 +976,36 @@ void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
 	}
 	DrawShadowedText(Title, FLinearColor::White, CenterX, Y + (10.0f * UIScale), LargeFont, 0.9f * UIScale, 0.5f);
 	Y += 50.0f * UIScale;
+
+	// 라운드 기록 줄: 이긴 팀 색 칸에 끝난 이유 글자(E 전멸, D 해체, S 폭발, T 시간). 공수가 바뀐 곳은 띄운다. 칸이 많으면(연장) 줄인다.
+	if (HistoryHeight > 0.0f)
+	{
+		int32 Switches = 0;
+		for (int32 Index = 1; Index < RoundHistory.Num(); ++Index)
+		{
+			Switches += RoundHistory[Index].AttackingTeam != RoundHistory[Index - 1].AttackingTeam ? 1 : 0;
+		}
+		const float Gap = 3.0f * UIScale;
+		const float SwitchGap = 12.0f * UIScale;
+		const float MaxStrip = Width - (32.0f * UIScale);
+		const float BoxSize = FMath::Min(20.0f * UIScale, (MaxStrip - (Switches * SwitchGap) - (RoundHistory.Num() * Gap)) / RoundHistory.Num());
+		const float StripWidth = (RoundHistory.Num() * (BoxSize + Gap)) - Gap + (Switches * SwitchGap);
+		float BoxX = CenterX - (StripWidth * 0.5f);
+		for (int32 Index = 0; Index < RoundHistory.Num(); ++Index)
+		{
+			const FValorRoundRecord& Record = RoundHistory[Index];
+			if (Index > 0 && Record.AttackingTeam != RoundHistory[Index - 1].AttackingTeam)
+			{
+				BoxX += SwitchGap;
+			}
+			const FLinearColor BoxColor = Record.Winner == LocalTeam ? ValorMatchHUD::AllyColor : ValorMatchHUD::EnemyColor;
+			DrawRect2D(BoxColor, BoxX, Y, BoxSize, BoxSize, 0.55f);
+			DrawShadowedText(FString::Chr(ValorMatchSummary::GetReasonIcon(Record.Reason)), FLinearColor::White, BoxX + (BoxSize * 0.5f), Y + (BoxSize * 0.15f), SmallFont,
+				UIScale * FMath::Min(1.0f, BoxSize / (20.0f * UIScale)), 0.5f);
+			BoxX += BoxSize + Gap;
+		}
+		Y += HistoryHeight;
+	}
 
 	// 열 위치(왼쪽 기준).
 	const float NameX = Left + (16.0f * UIScale);
@@ -1022,6 +1055,19 @@ void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
 			}
 			const float TextY = Y + (4.0f * UIScale);
 			DrawShadowedText(Name, TextColor, NameX, TextY, SmallFont, UIScale, 0.0f);
+			// 경기 MVP·팀 MVP(8-4): 경기가 끝나면 이름 뒤에 금색으로.
+			if (bRounds && ValorGameState->GetRoundPhase() == EValorRoundPhase::MatchEnd)
+			{
+				const bool bMatchMvp = !ValorGameState->GetMatchMvpName().IsEmpty() && Row->GetPlayerName() == ValorGameState->GetMatchMvpName();
+				const bool bTeamMvp = !ValorGameState->GetTeamMvpName().IsEmpty() && Row->GetPlayerName() == ValorGameState->GetTeamMvpName();
+				if (bMatchMvp || bTeamMvp)
+				{
+					float NameWidth = 0.0f;
+					float NameHeight = 0.0f;
+					GetTextSize(Name, NameWidth, NameHeight, SmallFont, UIScale);
+					DrawShadowedText(bMatchMvp ? TEXT("MATCH MVP") : TEXT("TEAM MVP"), FLinearColor(1.0f, 0.85f, 0.3f), NameX + NameWidth + (10.0f * UIScale), TextY, SmallFont, UIScale, 0.0f);
+				}
+			}
 
 			// 궁극기: 포인트/필요(모두 보인다). 다 모았으면 READY.
 			const UValorAgentDefinition* Agent = Row->GetAgent();
@@ -1191,6 +1237,7 @@ void AValorHUD::DrawRoundBanner(float CenterX, float CenterY, float UIScale)
 	const EValorTeam LocalTeam = ValorPlayerState ? ValorPlayerState->GetTeam() : EValorTeam::None;
 	FString Title;
 	FString Detail;
+	FString MvpLine;
 	FLinearColor TitleColor = FLinearColor::White;
 
 	if (Phase == EValorRoundPhase::MatchEnd)
@@ -1218,6 +1265,7 @@ void AValorHUD::DrawRoundBanner(float CenterX, float CenterY, float UIScale)
 				: Surrendered == LocalTeam ? TEXT("YOUR TEAM") : TEXT("ENEMY TEAM");
 			Detail = FString::Printf(TEXT("%s SURRENDERED   |   %s"), Who, *Detail);
 		}
+		// 경기 MVP·팀 MVP(8-4)는 배너가 아니라 저절로 뜨는 점수판 이름 뒤에 보인다(점수판이 배너 아래쪽을 덮는다).
 	}
 	else
 	{
@@ -1248,12 +1296,24 @@ void AValorHUD::DrawRoundBanner(float CenterX, float CenterY, float UIScale)
 		{
 			Detail += TEXT("   |   SWITCHING SIDES");
 		}
+
+		// 라운드 MVP(8-4): 이번 라운드에 전투 점수를 가장 많이 얻은 사람.
+		const TArray<FValorRoundRecord>& RoundHistory = ValorGameState->GetRoundHistory();
+		if (RoundHistory.Num() > 0 && !RoundHistory.Last().MvpName.IsEmpty())
+		{
+			MvpLine = FString::Printf(TEXT("ROUND MVP  %s"), *RoundHistory.Last().MvpName);
+		}
 	}
 
 	float Y = CenterY - (150.0f * UIScale);
 	Y += DrawShadowedText(Title, TitleColor, CenterX, Y, GEngine->GetLargeFont(), 2.0f * UIScale, 0.5f);
 	Y += 6.0f * UIScale;
-	DrawShadowedText(Detail, FLinearColor::White, CenterX, Y, GEngine->GetMediumFont(), 1.1f * UIScale, 0.5f);
+	Y += DrawShadowedText(Detail, FLinearColor::White, CenterX, Y, GEngine->GetMediumFont(), 1.1f * UIScale, 0.5f);
+	if (!MvpLine.IsEmpty())
+	{
+		Y += 4.0f * UIScale;
+		DrawShadowedText(MvpLine, FLinearColor(1.0f, 0.85f, 0.3f), CenterX, Y, GEngine->GetMediumFont(), UIScale, 0.5f);
+	}
 }
 
 void AValorHUD::DrawBuyMenu(float CenterX, float RequestedUIScale)

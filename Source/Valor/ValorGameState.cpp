@@ -62,6 +62,9 @@ void AValorGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AValorGameState, MatchWinner);
 	DOREPLIFETIME(AValorGameState, SurrenderedTeam);
 	DOREPLIFETIME(AValorGameState, DisconnectedPlayers);
+	DOREPLIFETIME(AValorGameState, RoundHistory);
+	DOREPLIFETIME(AValorGameState, MatchMvpName);
+	DOREPLIFETIME(AValorGameState, TeamMvpName);
 }
 
 void AValorGameState::BuildShopCatalog()
@@ -185,6 +188,36 @@ void AValorGameState::SetDisconnectedPlayers(const TArray<FValorDisconnectedPlay
 	if (HasAuthority() && Players != DisconnectedPlayers)
 	{
 		DisconnectedPlayers = Players;
+		ForceNetUpdate();
+	}
+}
+
+void AValorGameState::AddRoundRecord(const FValorRoundRecord& Record)
+{
+	if (HasAuthority())
+	{
+		RoundHistory.Add(Record);
+		ForceNetUpdate();
+	}
+}
+
+void AValorGameState::SetMatchMvps(const FString& MatchMvp, const FString& TeamMvp)
+{
+	if (HasAuthority())
+	{
+		MatchMvpName = MatchMvp;
+		TeamMvpName = TeamMvp;
+		ForceNetUpdate();
+	}
+}
+
+void AValorGameState::ClearMatchSummary()
+{
+	if (HasAuthority())
+	{
+		RoundHistory.Reset();
+		MatchMvpName.Reset();
+		TeamMvpName.Reset();
 		ForceNetUpdate();
 	}
 }
