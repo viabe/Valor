@@ -115,6 +115,8 @@ void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Option
 		GetWorldTimerManager().SetTimer(AfkTimerHandle, this, &AValorMatchGameMode::CheckAfkPlayers, 1.0f, true);
 	}
 
+	InitMapPool(Options);
+
 	// 연습용 봇 설정(?BotMode=Fight?BotSkill=Hard). 모르는 값은 무시한다.
 	ValorBotRules::ParseBehavior(UGameplayStatics::ParseOption(Options, TEXT("BotMode")), BotBehavior);
 	ValorBotRules::ParseSkill(UGameplayStatics::ParseOption(Options, TEXT("BotSkill")), BotSkill);
@@ -944,6 +946,11 @@ void AValorMatchGameMode::ConcedeMatch(EValorTeam SurrenderingTeam)
 void AValorMatchGameMode::SetPhase(EValorRoundPhase NewPhase, float DurationSeconds)
 {
 	CurrentPhase = NewPhase;
+	// 맵 고르기(9-5): 경기 끝 결과 화면 동안 다음 맵 투표(풀이 둘 이상일 때만).
+	if (NewPhase == EValorRoundPhase::MatchEnd)
+	{
+		StartMapVote();
+	}
 	// 경기가 끝나면(점수로든 항복으로든) 진행 중인 항복 투표는 의미가 없다.
 	if (!ValorSurrenderRules::IsVotePhase(NewPhase))
 	{
@@ -1085,6 +1092,11 @@ void AValorMatchGameMode::HandlePhaseTimerExpired()
 	}
 
 	case EValorRoundPhase::MatchEnd:
+		// 맵 투표가 있었으면 이긴 맵으로 옮긴다(옮긴 맵에서 같은 옵션으로 다시 대기실).
+		if (TravelToVotedMap())
+		{
+			break;
+		}
 		// 대기실 서버(데디)는 결과 화면 뒤 대기실로 돌아가 다시 인원을 모은다(나간 사람이 있으면 그만큼 기다린다).
 		// 대기실이 아니면(PIE·혼자 연습) 같은 사람으로 바로 새 경기.
 		if (bLobby)

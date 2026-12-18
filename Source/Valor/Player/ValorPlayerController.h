@@ -283,6 +283,15 @@ public:
 	UFUNCTION(Exec)
 	void ValorSwitchTeam();
 
+	// === 맵 고르기(9-5, ValorPlayerControllerMapVote.cpp) ===
+	// 경기 끝 결과 화면에서 다음 맵 투표. Index는 0부터(키 1·2·3, 콘솔 ValorVoteMap 1~3). 다시 고르면 바뀐다.
+	void VoteMap(int32 Index);
+	// 내가 고른 칸(이번 투표, 없으면 INDEX_NONE). 투표가 바뀌면(칸 이름이 달라지면) 풀린다.
+	int32 GetMyMapVote() const;
+
+	UFUNCTION(Exec)
+	void ValorVoteMap(int32 Number);
+
 	// === 서버 연결 상태(클라) ===
 	// 서버에서 마지막으로 패킷을 받은 뒤 지난 실제 시간(초). 서버에 붙은 클라가 아니면 0.
 	// 서버 프로세스가 갑자기 죽으면 접속을 닫는 신호가 오지 않아 엔진은 시간 초과까지 아무것도 알리지 않는다. HUD가 이 값으로 경고를 띄운다.
@@ -549,6 +558,13 @@ private:
 	// 대기실 팀 바꾸기(7-7).
 	UFUNCTION(Server, Reliable)
 	void ServerSwitchTeam();
+
+	// 맵 고르기(9-5).
+	UFUNCTION(Server, Reliable)
+	void ServerVoteMap(int32 Index);
+	bool HandleMapVoteKey(const FInputKeyParams& Params);
+	int32 MyMapVote = INDEX_NONE;
+	TArray<FString> MyMapVoteOptions;
 
 	// 잠수 감지(8-2): 클라는 입력이 있으면 1초에 한 번까지 서버에 알린다.
 	UFUNCTION(Server, Unreliable)

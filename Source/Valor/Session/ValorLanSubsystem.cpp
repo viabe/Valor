@@ -44,9 +44,22 @@ void UValorLanSubsystem::Deinitialize()
 void UValorLanSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 {
 	const UGameInstance* GameInstance = GetGameInstance();
-	if (LoadedWorld && GameInstance && LoadedWorld == GameInstance->GetWorld() && LoadedWorld->GetNetMode() == NM_DedicatedServer && !bAdvertising)
+	if (!LoadedWorld || !GameInstance || LoadedWorld != GameInstance->GetWorld() || LoadedWorld->GetNetMode() != NM_DedicatedServer)
+	{
+		return;
+	}
+	if (!bAdvertising)
 	{
 		StartAdvertising(*LoadedWorld);
+		return;
+	}
+	// 서버가 맵을 옮기면(9-5 맵 투표) 세션은 그대로 두고 고치는 타이머만 새 월드로.
+	if (AdvertisedWorld.Get() != LoadedWorld)
+	{
+		AdvertisedWorld = LoadedWorld;
+		LastPlayers = -1;
+		LastStatus.Reset();
+		LoadedWorld->GetTimerManager().SetTimer(UpdateTimerHandle, FTimerDelegate::CreateUObject(this, &UValorLanSubsystem::UpdateAdvertisement), 2.0f, true);
 	}
 }
 

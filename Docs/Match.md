@@ -204,3 +204,19 @@
 - 과녁 액터(움직이는 판 등)는 없다. 봇이 과녁이다(Idle 가만히, Strafe 좌우 무빙, Fight 반격).
 - 구조: 규칙 `ValorRangeTypes.h`(크레딧·다시 시작 시간·봇 수·명중 기록), 서버 `ValorMatchGameModeRange.cpp`(시작·채우기·다시 시작), 화면 `UI/ValorHUDRange.cpp`.
 - 확인: 단위 테스트 `Valor.Match.Range`, 도구 `Valor.Tools.RangeNet.Server/ClientA/ClientB`(NetTools.md).
+
+## 16. 맵 고르기(9-5)
+
+서버 URL에 `?MapPool=맵,맵,...`을 둘 이상 넣으면 경기가 끝난 결과 화면 동안 다음 맵을 투표한다.
+
+| 규칙 | 내용 |
+|---|---|
+| 풀 | 이름만 쓰면 `/Game/Maps/이름`, `/`로 시작하면 그 경로. 없는 맵은 서버가 시작할 때 빼고 로그를 남긴다. 같은 맵은 한 번만 |
+| 투표 칸 | 풀의 앞 3개. 둘보다 적으면 투표 없이 전처럼(대기실로, 또는 바로 새 경기) |
+| 투표 | 결과 화면 아래 칸에 키 `1`·`2`·`3`(숫자 패드도), 콘솔 `ValorVoteMap 1~3`. 다시 누르면 바뀐다. 칸마다 표 수, 내 칸은 청록 `(YOU)`. 채팅·설정 창이 열려 있으면 숫자는 그쪽으로 |
+| 정하기 | 결과 화면 시간(`?MatchEndTime=`)이 끝나면 가장 많은 칸, 같으면 앞 칸, 아무도 안 하면 첫 칸. 나간 사람 표는 빠진다 |
+| 옮기기 | 서버가 그 맵을 같은 URL 옵션(`?Lobby=1?MapPool=...` 등)으로 다시 연다(`ServerTravel`, 심리스 아님). 클라는 엔진이 따라오게 해 새 맵의 대기실로 다시 붙는다. 같은 맵이 이겨도 새로 연다 |
+
+- 같은 망 목록(8-3)의 알림은 맵을 옮겨도 이어진다.
+- 구조: 규칙 `ValorMapVoteTypes`, 서버 `ValorMatchGameModeMapVote.cpp`, 입력 `ValorPlayerControllerMapVote.cpp`, 화면 `UI/ValorHUDMapVote.cpp`. 투표 칸 이름·표 수는 `GameState`가 복제한다.
+- 확인: 단위 테스트 `Valor.Match.Rules.MapVote`, 도구 `Valor.Tools.MapVote.Server/ClientA/ClientB`(NetTools.md).

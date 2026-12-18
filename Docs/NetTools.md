@@ -23,6 +23,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `DediNet` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=30` |
 | `ServerCycle` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=1?RoundTime=30?RoundEndTime=1?MatchEndTime=3?WinRounds=2` |
 | `Abandon` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=1?RoundTime=90?RoundEndTime=3?MatchEndTime=3?WinRounds=4` |
+| `MapVote` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=2?RoundTime=60?MatchEndTime=8?SurrenderRound=1?MapPool=ValorEntry,ThridPersonExampleMap` |
 | `Lan` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=3?ServerName=LAN TEST` |
 | `Afk` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=2?RoundTime=120?RoundEndTime=2?AfkSeconds=20` |
 | `LobbyTeam` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=12?SelectTime=30` |
@@ -48,6 +49,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `ServerCycle`(Menu.md 2절) | 라운드마다 교전 시작에 A를 죽여 B 팀 2:0 승. 결과 화면 뒤 대기실(0라운드, 0:0, 둘 다 살아서 스폰, 기록·스파이크 없음) → 저절로 새 경기. 둘 다 나가면 경기를 접음(캐릭터 없음). A가 다시 오면 새 대기실 | 패배 화면 → 대기실 → 새 경기가 시작되면 나감 → 다시 들어가 새 대기실(1/2, 0라운드) 확인 | 승리 화면 → 대기실 → 새 경기가 시작되면 나감. 캡처 `Saved/ServerCycle` |
 | `Reconnect`(Menu.md 3절) | 1라운드 구매 단계 건너뛰고 교전 시작에 A를 죽임. 2라운드 구매 단계에 A에게 크레딧 4000·궁극기 2를 주고 밴달을 사 줌. A가 나가면 보관 기록(크레딧·밴달·구매 1건), 돌아오면 그대로인지 확인하고 구매 단계를 건너뜀. A가 교전 중에 나가면 남은 캐릭터(8-1)를 죽이고, 그 사망과 진 팀 보상이 보관 기록에 들어가는지, 3라운드에 돌아오면 크레딧 = 나갈 때 + 보상, 밴달 없음 | 밴달이 보이면 나감 → 다시 참가해 내 화면의 팀·요원·사망·궁극기·크레딧·밴달 확인 → 교전이 시작되면 나감 → 다시 참가 | A가 두 번 나갔다 돌아오는 것을 보고(사람 수 2→1→2), 나가 있을 때마다 점수판 `DISCONNECTED` 목록에 A(7-7), 돌아오면 목록에서 빠짐, 돌아온 A의 사망 기록 확인 |
 | `Abandon`(Menu.md 3절) | 1라운드 교전 중에 A가 나가면 A의 캐릭터가 남는지(살아 있음, A 팀, 교전 계속, DISCONNECTED 줄). A가 돌아오면 같은 캐릭터를 이어받는지. 다시 나가면 남은 캐릭터를 죽임 → B 팀 승, 사망은 A의 보관 기록에 | 교전 중에 나감 → 다시 참가해 교전 중 바로 살아 있는 캐릭터, 나간 자리 그대로 → 다시 나감 | 남은 캐릭터가 상대 팀으로 보임, 라운드 승리, 킬피드에 NetA(A 팀) |
+| `MapVote`(Match.md 16절) | 1라운드 교전에 A가 `/ff`(혼자인 팀이라 바로 항복)로 경기 끝 → 투표 칸 `VALORENTRY / THRIDPERSONEXAMPLEMAP` → 표 0:2 → 결과 화면 뒤 새 월드(이긴 맵)에서 둘이 다시 대기실(0라운드, 투표 없음) | 키 1 → 키 2로 바꿈 → 새 맵으로 따라옴(내 표 풀림) → 나감 | `ValorVoteMap 2` → 따라옴 → 나감 |
 | `Lan`(Menu.md 4절) | LAN에 알리고, 두 사람이 들어왔다 나가면 끝 | 메뉴에서 찾기 → `LAN TEST 0/10 LOBBY` → 목록 JOIN으로 참가 → B가 들어오면 나감 | 사람 수 1로 바뀐 것이 보일 때까지 다시 찾기 → 참가 → 3초 뒤 나감 |
 | `Afk`(Menu.md 3절) | A가 내보내지면 자리(보관 기록)·캐릭터가 남고 B는 그대로인지 | 아무것도 누르지 않음 → 경고(10초 남음) → 내보내져 메뉴, 이유 `INACTIVITY` | 0.5초마다 실제 키 입력 → 경고·내보냄 없음, A가 사라지면 나감 |
 | `LobbyTeam`(Menu.md 2절) | A가 B 팀으로 왔다가(살아서 다시 섬) 돌아가는 것을 봄. A가 나가면 끝 | B가 오면 팀 바꾸기 → B와 같은 팀, 새 캐릭터, 채팅 창 `YOU JOINED` → 다시 바꿔 원래 팀 → 요원 선택이 시작되면 바꾸기 → `ONLY ... IN THE LOBBY` 거부, 팀 그대로 → 나감 | 서버와 같은 확인, A가 나가면 나감 |

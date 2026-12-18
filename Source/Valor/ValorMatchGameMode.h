@@ -94,6 +94,10 @@ public:
 	// 옮기면 새 팀 스폰에 다시 세운다. 결과·이유는 그 사람의 채팅 창에 안내로 보낸다.
 	void HandleTeamSwitchRequest(AController* Player);
 
+	// 맵 고르기(9-5, ValorMatchGameModeMapVote.cpp): 경기 끝 투표. Index는 0부터, 범위 밖이면 무시. 다시 고르면 바뀐다.
+	void HandleMapVote(AController* Player, int32 Index);
+	const TArray<FString>& GetMapPool() const { return MapPool; }
+
 	// === 항복 투표(7-3) ===
 	// 플레이어의 표(서버 RPC가 부른다). 우리 팀 투표가 없으면 찬성은 새 투표를 시작한다(시작한 사람은 찬성).
 	// 시작할 수 없으면 이유를 그 사람에게만 알린다. 규칙은 ValorSurrenderRules.
@@ -374,6 +378,16 @@ private:
 	// 잠수 감지(8-2): 1초마다 사람마다 잠수 시간을 보고 경고·내보내기.
 	FTimerHandle AfkTimerHandle;
 	void CheckAfkPlayers();
+
+	// 맵 고르기(9-5). MapPool은 ?MapPool=에서 있는 맵만. 투표 칸은 경로, GameState에는 이름과 표 수.
+	void InitMapPool(const FString& Options);
+	void StartMapVote();
+	void RefreshMapVoteCounts();
+	// 투표가 있었으면 이긴 맵으로 서버를 옮기고 true.
+	bool TravelToVotedMap();
+	TArray<FString> MapPool;
+	TArray<FString> MapVoteOptionPaths;
+	TMap<TWeakObjectPtr<AController>, int32> MapVotes;
 	AValorPlayerState* FindDisconnectedPlayerById(const FUniqueNetIdRepl& UniqueId) const;
 	// 남은 캐릭터를 모두 치운다. bCaptureLoadout이면 살아 있는 캐릭터의 장비를 그 사람의 보관 기록으로 옮긴다(살아남은 사람처럼 다음 라운드에 가져간다).
 	void ClearAbandonedPawns(bool bCaptureLoadout);

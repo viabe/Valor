@@ -170,6 +170,11 @@ public:
 	const TArray<FValorDisconnectedPlayerView>& GetDisconnectedPlayers() const { return DisconnectedPlayers; }
 	void SetDisconnectedPlayers(const TArray<FValorDisconnectedPlayerView>& Players);
 
+	// 맵 고르기(9-5): 경기 끝 다음 맵 투표 칸 이름과 표 수(투표가 없으면 빈 배열).
+	const TArray<FString>& GetMapVoteOptions() const { return MapVoteOptions; }
+	const TArray<int32>& GetMapVoteCounts() const { return MapVoteCounts; }
+	void SetMapVote(const TArray<FString>& Options, const TArray<int32>& Counts);
+
 	// 라운드 기록·MVP(8-4). 서버 GameMode가 라운드 끝에 쌓고 새 경기에 지운다.
 	const TArray<FValorRoundRecord>& GetRoundHistory() const { return RoundHistory; }
 	const FString& GetMatchMvpName() const { return MatchMvpName; }
@@ -273,6 +278,12 @@ protected:
 
 	UPROPERTY(Replicated)
 	TArray<FValorDisconnectedPlayerView> DisconnectedPlayers;
+
+	UPROPERTY(Replicated)
+	TArray<FString> MapVoteOptions;
+
+	UPROPERTY(Replicated)
+	TArray<int32> MapVoteCounts;
 
 	// 라운드 기록(8-4). 연장까지 많아야 수십 칸이라 배열째 복제한다.
 	UPROPERTY(Replicated)

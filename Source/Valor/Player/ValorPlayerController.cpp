@@ -231,6 +231,12 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 		NoteLocalActivity();
 	}
 
+	// 맵 고르기(9-5): 경기 끝 결과 화면의 1·2·3.
+	if (HandleMapVoteKey(Params))
+	{
+		return true;
+	}
+
 	// 설정 창 KEYS 탭에서 키를 기다리는 중: 누른 키를 묶고 게임·클릭으로 넘기지 않는다.
 	// 마우스 이동(축)은 그대로 넘겨 커서가 움직이게 한다. ~(콘솔)도 넘긴다.
 	if (IsLocalController() && bSettingsOpen && KeyCaptureAction != EValorKeyAction::Count && Params.Event == IE_Pressed && !Params.Key.IsAnalog()

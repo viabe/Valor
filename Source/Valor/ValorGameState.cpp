@@ -62,6 +62,8 @@ void AValorGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AValorGameState, MatchWinner);
 	DOREPLIFETIME(AValorGameState, SurrenderedTeam);
 	DOREPLIFETIME(AValorGameState, DisconnectedPlayers);
+	DOREPLIFETIME(AValorGameState, MapVoteOptions);
+	DOREPLIFETIME(AValorGameState, MapVoteCounts);
 	DOREPLIFETIME(AValorGameState, RoundHistory);
 	DOREPLIFETIME(AValorGameState, bPracticeRange);
 	DOREPLIFETIME(AValorGameState, MatchMvpName);
@@ -189,6 +191,16 @@ void AValorGameState::SetDisconnectedPlayers(const TArray<FValorDisconnectedPlay
 	if (HasAuthority() && Players != DisconnectedPlayers)
 	{
 		DisconnectedPlayers = Players;
+		ForceNetUpdate();
+	}
+}
+
+void AValorGameState::SetMapVote(const TArray<FString>& Options, const TArray<int32>& Counts)
+{
+	if (HasAuthority() && (Options != MapVoteOptions || Counts != MapVoteCounts))
+	{
+		MapVoteOptions = Options;
+		MapVoteCounts = Counts;
 		ForceNetUpdate();
 	}
 }

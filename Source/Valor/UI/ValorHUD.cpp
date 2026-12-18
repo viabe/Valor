@@ -183,6 +183,7 @@ void AValorHUD::DrawHUD()
 		DrawRoundBanner(CenterX, CenterY, TextUIScale);
 		DrawSurrenderVote(TextUIScale);
 		DrawAfkWarning(CenterX, CenterY, TextUIScale);
+		DrawMapVote(CenterX, TextUIScale);
 		DrawRangeStats(TextUIScale);
 		if (!bLocalDead)
 		{

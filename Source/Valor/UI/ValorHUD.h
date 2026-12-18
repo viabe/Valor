@@ -189,6 +189,9 @@ private:
 	// 잠수 경고(8-2, ValorHUDAfk.cpp): 곧 내보낸다는 경고와 남은 초(화면 위쪽 가운데).
 	void DrawAfkWarning(float CenterX, float CenterY, float UIScale);
 
+	// 맵 고르기(9-5, ValorHUDMapVote.cpp): 경기 끝 다음 맵 투표 칸(화면 아래 가운데).
+	void DrawMapVote(float CenterX, float UIScale);
+
 	// 요원 선택 창: 요원 카드(이름·스킬 네 칸), 팀원 선택 상황, LOCK IN 버튼.
 	void DrawAgentSelect(float CenterX, float UIScale);
 
