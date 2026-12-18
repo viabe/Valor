@@ -4,6 +4,7 @@
 #include "UObject/Object.h"
 #include "Settings/ValorKeyBindingTypes.h"
 #include "Settings/ValorSettingsTypes.h"
+#include "Settings/ValorGraphicsSettings.h"
 #include "ValorUserSettings.generated.h"
 
 /**
@@ -38,6 +39,13 @@ public:
 	void ResetControls();
 	void ResetCrosshair();
 
+	// 화면(8-5). 고친 뒤 Save()를 부르면 바뀐 값을 엔진에 바로 적용한다(해상도·창 모드는 그 값이 바뀌었을 때만).
+	const FValorGraphicsSettings& GetGraphics() const { return Graphics; }
+	FValorGraphicsSettings& EditGraphics() { return Graphics; }
+	void ResetGraphics();
+	// 켤 때 한 번(세션 서브시스템): 사용자가 바꾼 적이 있으면 적용. 명령줄에 창 크기를 줬으면 창은 그대로.
+	void ApplySavedGraphics();
+
 	// 키 바꾸기(7-5). 동작별 지금 키(겹치는 키 없음, 키 없음은 EKeys::Invalid).
 	FKey GetKey(EValorKeyAction Action) const;
 	const TArray<FKey>& GetKeyTable() const;
@@ -69,6 +77,12 @@ private:
 
 	UPROPERTY(config)
 	FValorCrosshairSettings Crosshair;
+
+	UPROPERTY(config)
+	FValorGraphicsSettings Graphics;
+
+	// 마지막으로 엔진에 적용한 화면 설정(바뀐 것만 다시 적용한다).
+	FValorGraphicsSettings AppliedGraphics;
 
 	// 기본에서 바뀐 키만 저장한다(ValorKeyBindingTypes.h).
 	UPROPERTY(config)

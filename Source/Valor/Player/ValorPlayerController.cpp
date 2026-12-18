@@ -14,6 +14,7 @@
 #include "Components/ValorCombatComponent.h"
 #include "GameFramework/PlayerInput.h"
 #include "HAL/IConsoleManager.h"
+#include "Settings/ValorCrosshairCode.h"
 #include "Settings/ValorUserSettings.h"
 #include "Session/ValorSessionSubsystem.h"
 #include "ValorMenuGameMode.h"
@@ -639,6 +640,28 @@ void AValorPlayerController::ValorCrosshairColor(const FString& HexColor)
 	Settings.EditCrosshair().Color = Color;
 	Settings.Save();
 	ClientMessage(FString::Printf(TEXT("Crosshair color %s"), *Color.ToHex().Left(6)));
+}
+
+void AValorPlayerController::ValorCrosshairImport(const FString& Code)
+{
+	FValorCrosshairSettings Imported;
+	FString Error;
+	if (!ValorCrosshairCode::TryParse(Code, Imported, Error))
+	{
+		ClientMessage(FString::Printf(TEXT("ValorCrosshairImport: %s"), *Error));
+		return;
+	}
+	UValorUserSettings& Settings = UValorUserSettings::Get();
+	Settings.EditCrosshair() = Imported;
+	Settings.Save();
+	ClientMessage(FString::Printf(TEXT("Crosshair imported: %s"), *ValorCrosshairCode::Make(Settings.GetCrosshair())));
+}
+
+void AValorPlayerController::ValorCrosshairExport()
+{
+	const FString Code = ValorCrosshairCode::Make(UValorUserSettings::Get().GetCrosshair());
+	FPlatformApplicationMisc::ClipboardCopy(*Code);
+	ClientMessage(FString::Printf(TEXT("Crosshair code (copied): %s"), *Code));
 }
 
 void AValorPlayerController::ValorSettings()

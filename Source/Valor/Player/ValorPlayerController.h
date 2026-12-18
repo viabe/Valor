@@ -331,6 +331,13 @@ public:
 	UFUNCTION(Exec)
 	void ValorCrosshairColor(const FString& HexColor);
 
+	// 발로란트 조준선 코드(8-5). ValorCrosshairImport 0;P;c;1;d;1: 가져오기. ValorCrosshairExport: 지금 조준선 코드를 콘솔에 쓰고 클립보드에.
+	UFUNCTION(Exec)
+	void ValorCrosshairImport(const FString& Code);
+
+	UFUNCTION(Exec)
+	void ValorCrosshairExport();
+
 	UFUNCTION(Exec)
 	void ValorSettings();
 

@@ -12,7 +12,9 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Player/ValorPlayerController.h"
+#include "Settings/ValorCrosshairCode.h"
 #include "Settings/ValorUserSettings.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "Session/ValorSessionSubsystem.h"
 #include "ValorGameState.h"
 #include "GameFramework/GameStateBase.h"
@@ -26,11 +28,17 @@ namespace ValorSettingsMenu
 		Float,
 		Bool,
 		Color,
-		Key
+		Key,
+		// 선택지 하나를 [<] 값 [>]로 고른다(화면 탭, 8-5).
+		Choice
 	};
 
 	using FFloatRef = float& (*)(UValorUserSettings&);
 	using FBoolRef = bool& (*)(UValorUserSettings&);
+	using FChoiceGet = int32 (*)(const UValorUserSettings&);
+	using FChoiceSet = void (*)(UValorUserSettings&, int32);
+	using FChoiceOptions = TArray<int32> (*)();
+	using FChoiceLabel = FString (*)(int32);
 
 	struct FItem
 	{
@@ -53,6 +61,11 @@ namespace ValorSettingsMenu
 		const TCHAR* FalseLabel = TEXT("OFF");
 
 		EValorKeyAction KeyAction = EValorKeyAction::Count;
+
+		FChoiceGet ChoiceGet = nullptr;
+		FChoiceSet ChoiceSet = nullptr;
+		FChoiceOptions ChoiceOptions = nullptr;
+		FChoiceLabel ChoiceLabel = nullptr;
 	};
 
 	FItem MakeHeader(const TCHAR* Label)
@@ -117,8 +130,21 @@ namespace ValorSettingsMenu
 		return Item;
 	}
 
-	// 0 조작, 1 조준선, 2 키, 3 플레이어(음소거, 7-6. 항목 표 없이 지금 있는 사람 목록을 그린다).
-	constexpr int32 NumTabs = 4;
+	FItem MakeChoice(const TCHAR* Id, const TCHAR* Label, FChoiceGet Get, FChoiceSet Set, FChoiceOptions Options, FChoiceLabel ValueLabel)
+	{
+		FItem Item;
+		Item.Id = FName(Id);
+		Item.Label = Label;
+		Item.Type = EItemType::Choice;
+		Item.ChoiceGet = Get;
+		Item.ChoiceSet = Set;
+		Item.ChoiceOptions = Options;
+		Item.ChoiceLabel = ValueLabel;
+		return Item;
+	}
+
+	// 0 조작, 1 조준선, 2 키, 3 플레이어(음소거, 7-6. 항목 표 없이 지금 있는 사람 목록을 그린다), 4 화면(8-5).
+	constexpr int32 NumTabs = 5;
 
 	using FColumns = TArray<TArray<FItem>>;
 
@@ -213,10 +239,41 @@ namespace ValorSettingsMenu
 				MakeKey(EValorKeyAction::Ping),
 			}};
 
+		// 4: 화면. 바꾸면 바로 적용하고 저장한다(UValorUserSettings::Save → ValorGraphicsRules::Apply).
+		static const FColumns Video = {
+			{
+				MakeHeader(TEXT("DISPLAY")),
+				MakeChoice(TEXT("WindowMode"), TEXT("WINDOW MODE"),
+					[](const UValorUserSettings& S) { return S.GetGraphics().WindowMode; },
+					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().WindowMode = Value; },
+					[]() { return TArray<int32>{0, 1, 2}; },
+					[](int32 Value) { return FString(ValorGraphicsRules::GetWindowModeLabel(Value)); }),
+				MakeChoice(TEXT("Resolution"), TEXT("RESOLUTION"),
+					[](const UValorUserSettings& S) { return ValorGraphicsRules::PackResolution(S.GetGraphics().ResolutionX, S.GetGraphics().ResolutionY); },
+					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().ResolutionX = Value / 10000; S.EditGraphics().ResolutionY = Value % 10000; },
+					[]() { return ValorGraphicsRules::GetResolutionOptions(); },
+					[](int32 Value) { return ValorGraphicsRules::GetResolutionLabel(Value / 10000, Value % 10000); }),
+			},
+			{
+				MakeHeader(TEXT("PERFORMANCE")),
+				MakeChoice(TEXT("Quality"), TEXT("GRAPHICS QUALITY"),
+					[](const UValorUserSettings& S) { return S.GetGraphics().Quality; },
+					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().Quality = Value; },
+					[]() { return TArray<int32>{0, 1, 2, 3}; },
+					[](int32 Value) { return FString(ValorGraphicsRules::GetQualityLabel(Value)); }),
+				MakeChoice(TEXT("FpsLimit"), TEXT("FRAME RATE LIMIT"),
+					[](const UValorUserSettings& S) { return S.GetGraphics().FrameRateLimit; },
+					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().FrameRateLimit = Value; },
+					[]() { return ValorGraphicsRules::GetFrameRateOptions(); },
+					[](int32 Value) { return ValorGraphicsRules::GetFrameRateLabel(Value); }),
+				MakeBool(TEXT("VSync"), TEXT("VSYNC"), [](UValorUserSettings& S) -> bool& { return S.EditGraphics().bVSync; }),
+			}};
+
 		switch (Tab)
 		{
 		case 1: return Crosshair;
 		case 2: return Keys;
+		case 4: return Video;
 		case 3: { static const FColumns NoItems; return NoItems; }
 		default: return Controls;
 		}
@@ -420,6 +477,10 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 			ValorController->ClearMutes();
 			return true;
 		}
+		else if (ValorController->SettingsTab == 4)
+		{
+			Settings.ResetGraphics();
+		}
 		else
 		{
 			Settings.ResetControls();
@@ -435,6 +496,34 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		{
 			Settings.EditCrosshair().Color = Presets[Index];
 			Settings.Save();
+		}
+		return true;
+	}
+
+	if (Target == TEXT("CodeCopy"))
+	{
+		// 조준선 코드(8-5): 지금 조준선을 발로란트 코드로 클립보드에.
+		const FString Code = ValorCrosshairCode::Make(Settings.GetCrosshair());
+		FPlatformApplicationMisc::ClipboardCopy(*Code);
+		ValorController->KeyBindMessage = TEXT("CROSSHAIR CODE COPIED TO CLIPBOARD");
+		return true;
+	}
+	if (Target == TEXT("CodePaste"))
+	{
+		// 클립보드의 발로란트 코드로 조준선을 바꾼다.
+		FString Clipboard;
+		FPlatformApplicationMisc::ClipboardPaste(Clipboard);
+		FValorCrosshairSettings Imported;
+		FString Error;
+		if (ValorCrosshairCode::TryParse(Clipboard, Imported, Error))
+		{
+			Settings.EditCrosshair() = Imported;
+			Settings.Save();
+			ValorController->KeyBindMessage = TEXT("CROSSHAIR CODE IMPORTED");
+		}
+		else
+		{
+			ValorController->KeyBindMessage = FString::Printf(TEXT("CLIPBOARD IS NOT A CROSSHAIR CODE: %s"), *Error.ToUpper());
 		}
 		return true;
 	}
@@ -481,6 +570,14 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 	if (Item->Type == EItemType::Bool && Item->BoolRef)
 	{
 		Item->BoolRef(Settings) = Action == TEXT("On");
+		Settings.Save();
+		return true;
+	}
+
+	if (Item->Type == EItemType::Choice && Item->ChoiceGet && Item->ChoiceSet && Item->ChoiceOptions)
+	{
+		const int32 Direction = Action == TEXT("Plus") ? 1 : -1;
+		Item->ChoiceSet(Settings, ValorGraphicsRules::StepOption(Item->ChoiceOptions(), Item->ChoiceGet(Settings), Direction));
 		Settings.Save();
 		return true;
 	}
@@ -555,15 +652,15 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	const float Margin = 26.0f * S;
 	DrawCenteredText(TEXT("SETTINGS"), FLinearColor::White, PanelX + Margin, PanelY + (12.0f * S), 40.0f * S, MediumFont, 0.0f);
 	const float TabY = PanelY + (60.0f * S);
-	const float TabWidth = 140.0f * S;
+	const float TabWidth = 115.0f * S;
 	const float TabHeight = 36.0f * S;
-	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS"), TEXT("PLAYERS")};
+	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS"), TEXT("PLAYERS"), TEXT("VIDEO")};
 	for (int32 TabIndex = 0; TabIndex < NumTabs; ++TabIndex)
 	{
 		DrawButton(PanelX + Margin + (TabIndex * (TabWidth + (10.0f * S))), TabY, TabWidth, TabHeight, TabNames[TabIndex], TabIndex == Tab, FName(*FString::Printf(TEXT("Set_Tab_%d"), TabIndex)));
 	}
 	// 오른쪽 위 버튼: 닫기, 탭 초기화, (게임 중) 나가기. 오른쪽부터 채운다.
-	const float TopButtonWidth = 150.0f * S;
+	const float TopButtonWidth = 140.0f * S;
 	float ButtonRight = PanelX + PanelWidth - Margin;
 	auto DrawTopButton = [&](const FString& Text, bool bHighlight, FName HitBox)
 	{
@@ -690,6 +787,14 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 				DrawButton(ControlX, ControlY, ControlWidth, ControlHeight, KeyText, bCapturing,
 					FName(*FString::Printf(TEXT("Set_Key_%s"), *ValorKeyBindingRules::GetActionId(Item.KeyAction).ToString())));
 			}
+			else if (Item.Type == EItemType::Choice && Item.ChoiceGet && Item.ChoiceLabel)
+			{
+				// [<] 값 [>]
+				const float ButtonSize = ControlHeight;
+				DrawButton(ControlX, ControlY, ButtonSize, ButtonSize, TEXT("<"), false, HitBoxName(Item, TEXT("Minus")));
+				DrawButton(ControlRight - ButtonSize, ControlY, ButtonSize, ButtonSize, TEXT(">"), false, HitBoxName(Item, TEXT("Plus")));
+				DrawCenteredText(Item.ChoiceLabel(Item.ChoiceGet(Settings)), FLinearColor::White, (ControlX + ControlRight) * 0.5f, Y, Row, SmallFont, 0.5f);
+			}
 			else if (Item.Type == EItemType::Color)
 			{
 				// 색 견본. 지금 색은 흰 테두리.
@@ -759,6 +864,25 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 		}
 		DrawShadowedText(TEXT("MUTING HIDES THAT PLAYER'S CHAT AND PINGS ON YOUR SCREEN ONLY.  IT RESETS WHEN YOU LEAVE THE SERVER.  CONSOLE: ValorMute <NAME>"),
 			HintColor, ContentX, Y + (14.0f * S), SmallFont, S, 0.0f);
+	}
+
+	// 조준선 탭(8-5): 발로란트 조준선 코드 복사·붙여넣기와 지금 코드.
+	if (Tab == 1)
+	{
+		const float ButtonWidth = 170.0f * S;
+		const float Y = LowestY + (12.0f * S);
+		DrawButton(ContentX, Y, ButtonWidth, ControlHeight, TEXT("COPY CODE"), false, TEXT("Set_CodeCopy"));
+		DrawButton(ContentX + ButtonWidth + (10.0f * S), Y, ButtonWidth, ControlHeight, TEXT("PASTE CODE"), false, TEXT("Set_CodePaste"));
+		const bool bHasMessage = !ValorController->KeyBindMessage.IsEmpty();
+		const FString Text = bHasMessage ? ValorController->KeyBindMessage : FString::Printf(TEXT("VALORANT CODE:  %s"), *ValorCrosshairCode::Make(Settings.GetCrosshair()));
+		DrawCenteredText(Text.Left(110), bHasMessage ? AccentColor : HintColor, ContentX + (ButtonWidth * 2.0f) + (24.0f * S), Y, ControlHeight, SmallFont, 0.0f);
+	}
+
+	// 화면 탭(8-5).
+	if (Tab == 4)
+	{
+		DrawShadowedText(TEXT("CHANGES APPLY RIGHT AWAY.  RESOLUTION APPLIES TO FULLSCREEN / WINDOWED.  BORDERLESS USES THE DESKTOP SIZE."),
+			HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
 	}
 
 	// 키 탭: 마지막 결과 또는 사용법.

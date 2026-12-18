@@ -57,6 +57,9 @@ void UValorSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UValorSessionSubsystem::HandlePostLoadMap);
 
+	// 화면 설정(8-5): 사용자가 바꾼 적이 있으면 켤 때 적용(그리는 창이 없는 데디 서버·-nullrhi는 건너뜀).
+	UValorUserSettings::Get().ApplySavedGraphics();
+
 	// 주 IP. 여러 어댑터가 있으면 엔진이 고른 것(보통 기본 경로)을 쓴다.
 	if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
 	{

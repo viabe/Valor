@@ -1,5 +1,6 @@
 #include "Settings/ValorUserSettings.h"
 
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Session/ValorSessionTypes.h"
 
@@ -15,12 +16,27 @@ void UValorUserSettings::PostInitProperties()
 	// CDO는 여기 오기 전에 ini 값을 읽었다. 손으로 고쳤거나 깨진 값은 쓸 수 있는 범위로 돌린다(저장은 하지 않는다).
 	ValorSettingsRules::Sanitize(Controls);
 	ValorSettingsRules::Sanitize(Crosshair);
+	ValorGraphicsRules::Sanitize(Graphics);
+	AppliedGraphics = Graphics;
 }
 
 void UValorUserSettings::Save()
 {
 	ValorSettingsRules::Sanitize(Controls);
 	ValorSettingsRules::Sanitize(Crosshair);
+	ValorGraphicsRules::Sanitize(Graphics);
+
+	// 화면(8-5): 바뀌었으면 바로 적용하고, 그 뒤로는 켤 때도 적용한다.
+	const bool bWindowChanged = Graphics.WindowMode != AppliedGraphics.WindowMode || Graphics.ResolutionX != AppliedGraphics.ResolutionX
+		|| Graphics.ResolutionY != AppliedGraphics.ResolutionY;
+	const bool bGraphicsChanged = bWindowChanged || Graphics.Quality != AppliedGraphics.Quality || Graphics.FrameRateLimit != AppliedGraphics.FrameRateLimit
+		|| Graphics.bVSync != AppliedGraphics.bVSync;
+	if (bGraphicsChanged)
+	{
+		Graphics.bCustomized = true;
+		ValorGraphicsRules::Apply(Graphics, bWindowChanged);
+		AppliedGraphics = Graphics;
+	}
 
 	// 키: 저장값을 표로 풀었다 다시 묶어 겹침·잘못된 이름을 정리한다. 표가 바뀌었으면 입력 매핑을 다시 만들게 알린다.
 	const TArray<FKey> PreviousTable = GetKeyTable();
@@ -80,6 +96,22 @@ void UValorUserSettings::ResetControls()
 void UValorUserSettings::ResetCrosshair()
 {
 	Crosshair = FValorCrosshairSettings();
+}
+
+void UValorUserSettings::ResetGraphics()
+{
+	// 기본값으로 돌린 것도 사용자가 고른 것(켤 때 기본값을 적용한다).
+	Graphics = FValorGraphicsSettings();
+	Graphics.bCustomized = true;
+}
+
+void UValorUserSettings::ApplySavedGraphics()
+{
+	if (Graphics.bCustomized)
+	{
+		ValorGraphicsRules::Apply(Graphics, ValorGraphicsRules::ShouldApplySavedWindow(FCommandLine::Get()));
+	}
+	AppliedGraphics = Graphics;
 }
 
 FString UValorUserSettings::GetPlayerName()

@@ -1,4 +1,4 @@
-# 설정(6-4, 키 바꾸기 7-5)
+# 설정(6-4, 키 바꾸기 7-5, 화면·조준선 코드 8-5)
 
 감도, 조준 방식, 조준선 모양, 키를 게임 안 설정 창에서 바꾸고 내 컴퓨터에 저장한다. 바꾸면 바로 적용되고 바로 저장된다.
 
@@ -41,6 +41,10 @@
 - 길이·두께·간격은 1080p 기준 픽셀이고 해상도에 비례한다.
 - 기본값은 설정이 생기기 전 HUD에 박혀 있던 값과 같다(처음 열어도 화면이 바뀌지 않는다).
 - 조준(ADS) 중 점과 저격 조준경 가운데 점도 같은 색을 쓴다.
+- 발로란트 조준선 코드(8-5): 아래 `COPY CODE`는 지금 조준선을 코드로 클립보드에, `PASTE CODE`는 클립보드의 코드로 조준선을 바꾼다. 버튼 옆에 지금 코드가 보인다(예: `0;P;c;1;o;1;d;1;z;3;0b;0;1b;0`). 발로란트에 그대로 붙여 넣을 수 있다.
+  - 기본(P) 구역만 읽는다(이 프로젝트는 조준·저격 조준선이 따로 없다). 기본값과 같은 값은 코드에 없다(기본 조준선은 `0`).
+  - 읽는 값: 색 견본(`c` 0~7)·사용자 색(`c;8;u;RRGGBBAA`), 외곽선 `h`·`t`·`o`, 가운데 점 `d`·`z`·`a`, 안쪽(`0`)·바깥(`1`) 선 `b` 보이기·`t` 두께·`l` 길이·`o` 간격·`a` 투명도·`m` 이동 오차·`f` 연사 오차. 없는 기능(연사 때 흐려짐, 세로 길이 따로 등)은 건너뛴다. 범위 밖 값은 자른다. 코드가 아니면 바꾸지 않고 이유를 보여 준다.
+  - 규칙은 `Settings/ValorCrosshairCode.h`.
 
 ### 키 탭(7-5)
 
@@ -56,6 +60,17 @@
 - 바꾸면 바로 적용된다(게임 중에도). 상점·스파이크·스킬 안내 글자도 지금 키를 보여 준다.
 - 동작 하나에 키 하나다(발로란트의 보조 키 칸은 없다).
 
+### 화면 탭(VIDEO, 8-5)
+
+| 묶음 | 항목 |
+|---|---|
+| DISPLAY | 창 모드(FULLSCREEN / BORDERLESS / WINDOWED), 해상도(DESKTOP 또는 모니터가 쓸 수 있는 해상도) |
+| PERFORMANCE | 그래픽 품질(LOW / MEDIUM / HIGH / EPIC, 엔진 확장성 전체 단계), 프레임 제한(UNLIMITED, 30·60·120·144·165·240·360), VSYNC |
+
+- `[<]`·`[>]`로 고르면 바로 적용하고 저장한다. 해상도·창 모드는 그 값을 바꿨을 때만 창에 적용한다(BORDERLESS는 바탕 화면 크기).
+- 엔진의 `UGameUserSettings`는 저장하지 않고 이 설정 구역(`Graphics=`)에 둔다. 한 번도 바꾸지 않았으면 켤 때 아무것도 적용하지 않는다(엔진 기본 그대로). 바꾼 적이 있으면 켤 때 적용하되, 명령줄에 창 크기·모드(`-ResX`·`-windowed` 등, 확인 도구)를 줬으면 창은 명령줄을 따른다.
+- 데디 서버·`-nullrhi`(그리는 창 없음)는 적용하지 않는다. 규칙은 `Settings/ValorGraphicsSettings.h`.
+
 `RESET TAB`은 보고 있는 탭만 기본값으로 되돌린다.
 
 게임 중에는 오른쪽 위에 `LEAVE MATCH`가 있다(두 번 눌러 메뉴로, Menu.md).
@@ -67,6 +82,8 @@
 | `ValorSens 0.4` | 감도 |
 | `ValorScopedSens 1` | 조준 감도 배율 |
 | `ValorCrosshairColor 00FF00` | 조준선 색(6자리 16진수, `#` 있어도 됨) |
+| `ValorCrosshairImport 0;P;c;1;d;1` | 발로란트 조준선 코드로 조준선 바꾸기(8-5) |
+| `ValorCrosshairExport` | 지금 조준선 코드를 콘솔에 쓰고 클립보드에 |
 | `ValorSettings` | 설정 창 열기·닫기 |
 | `ValorBindKey Jump V` | 키 바꾸기. 동작 이름은 `ValorKeys`가 보여 주는 이름, 키 이름은 엔진 키 이름(`SpaceBar`, `LeftMouseButton`, `ThumbMouseButton`, `MouseScrollUp`, `One`, `LeftAlt` …) |
 | `ValorKeys` | 지금 키 목록 |
@@ -114,6 +131,9 @@
 | `Valor.Settings.KeyBindings` | 기본 키(겹침 없음·전부 묶을 수 있음), 묶을 수 없는 키, 서로 바꾸기, 저장값(바뀐 것만) ↔ 표, 깨진 저장값(모르는 동작, 없는 키, 겹침, 남의 기본 키, 비움) |
 | `Valor.Tools.KeyBindingFlow` | 데스매치 혼자. 런타임 사본 = 원본 줄 수(게임패드 줄 남음), 실제 Space 점프 → `ValorBindKey Jump V` 뒤 Space 안 됨·V 됨, 칼 → N(3은 안 됨, N으로 칼), F10 KEYS 탭에서 칸 클릭 + K(재장전 = K), Esc 취소(창 유지), 사격 → 휠 위(이전 무기와 바뀜), 탭 캡처(`Saved/KeyBindingFlow`), RESET TAB, Esc로 닫기. 끝나면 처음 키로 되돌린다 |
 | `Valor.Settings.Rules` | 감도 → 도, 반전, 줌 비율(밴달 0.8·오퍼레이터 0.4), 막대 값 맞추기, 저장값 검사(NaN·범위), 기본 조준선 = 예전 HUD 값, 색 입력 |
+| `Valor.Settings.CrosshairCode` | 조준선 코드: 기본 `0`, 점 조준선 읽기 → 다시 내보내면 같은 코드, 사용자 색·안쪽 선 값·다른 구역 무시, 범위 자르기·모르는 키, 잘못된 코드(빈 글, 0 아님, 값 없음, 숫자 아님, 색 아님)는 그대로 |
+| `Valor.Settings.Graphics` | 선택지 넘기기(끝에서 멈춤, 목록에 없는 값), 저장값 검사, 명령줄 창 크기 우선, 표시 글 |
+| `Valor.Tools.VideoSettingsFlow` | 데스매치 혼자. VIDEO 탭 클릭(품질 MEDIUM, 120 FPS, VSYNC) → 저장값·엔진 값(확장성, `t.MaxFPS`, `r.VSync`)·저장 파일, 캡처. CROSSHAIR 탭 PASTE CODE(조준선이 바뀜, 캡처) → COPY CODE(같은 코드), 잘못된 코드는 그대로. 콘솔 가져오기·내보내기. VIDEO 탭 RESET TAB → 엔진도 기본. 창 모드·해상도는 누르지 않는다. 끝나면 설정·클립보드를 처음대로 (`Saved/VideoSettingsFlow`) |
 | `Valor.Tools.SettingsFlow` | 데스매치 혼자. 예전 경로 속도 측정, 실제 마우스 입력 100카운트로 감도 0.5 = 3.5도(좌우·위·반전), 실제 우클릭으로 HOLD/TOGGLE, 조준 중 2.8도, 실제 F10으로 창 열기(커서·시점 멈춤·사격 막힘), 클릭 영역으로 값 바꾸기, 두 탭과 게임 조준선 캡처(`Saved/SettingsFlow`), 저장 파일 확인, 실제 Esc로 닫기. 끝나면 사용자 설정을 처음대로 되돌린다 |
 
 실행:
@@ -125,4 +145,4 @@ UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=DM" -game
 ## 8. 나중에
 
 - 설정 창과 미리보기는 캔버스로 그렸다(글자는 기본 폰트라 영어). 디자인 단계에서 UMG로 옮긴다. 설정 값 구조(`UValorUserSettings`)는 그대로 쓴다.
-- 그래픽·소리 설정, 조준선 코드 가져오기, 동작당 보조 키는 아직 없다.
+- 소리 설정, 동작당 보조 키, 조준·저격 조준선 따로(코드의 A·S 구역)는 아직 없다. 그래픽은 전체 단계 하나(항목별 품질은 없음).
