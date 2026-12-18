@@ -17,6 +17,30 @@ struct FValorGraphicsSettings
 	UPROPERTY()
 	int32 Quality = 3;
 
+	// 항목별 품질(9-4): 0~3. -1이면 전체 품질(Quality)을 따른다(9-4 전 저장 파일). 전체 품질을 바꾸면 모두 그 값으로 맞춘다.
+	// 나머지 확장성 항목(식생·셰이딩·반사·전역 조명)은 전체 품질을 따른다.
+	UPROPERTY()
+	int32 ShadowQuality = -1;
+
+	UPROPERTY()
+	int32 TextureQuality = -1;
+
+	UPROPERTY()
+	int32 EffectsQuality = -1;
+
+	UPROPERTY()
+	int32 PostProcessQuality = -1;
+
+	UPROPERTY()
+	int32 AntiAliasingQuality = -1;
+
+	UPROPERTY()
+	int32 ViewDistanceQuality = -1;
+
+	// 렌더 배율(%, 50~100). 낮추면 화면을 작게 그려 늘린다(프레임↑, 흐려짐).
+	UPROPERTY()
+	int32 RenderScale = 100;
+
 	// 프레임 제한(초당). 0이면 제한 없음.
 	UPROPERTY()
 	int32 FrameRateLimit = 0;
@@ -39,6 +63,25 @@ struct FValorGraphicsSettings
 namespace ValorGraphicsRules
 {
 	inline constexpr int32 MaxQuality = 3;
+	inline constexpr int32 MinRenderScale = 50;
+
+	// 항목별 품질(9-4) 칸: 설정 창 DETAILS 줄 순서.
+	enum class EDetail : uint8 { Shadows, Textures, Effects, PostProcess, AntiAliasing, ViewDistance, Count };
+	VALOR_API int32& GetDetail(FValorGraphicsSettings& Settings, EDetail Detail);
+	VALOR_API int32 GetDetail(const FValorGraphicsSettings& Settings, EDetail Detail);
+
+	// 전체 품질을 바꾼다: 항목별 품질도 모두 같은 값으로(발로란트와 같다).
+	VALOR_API void SetOverallQuality(FValorGraphicsSettings& Settings, int32 Quality);
+
+	// 엔진에 줄 확장성 값(전체 단계 → 항목 덮어쓰기 → 렌더 배율). 그리는 창 없이도 계산한다(테스트).
+	VALOR_API void BuildQualityLevels(const FValorGraphicsSettings& Settings, int32& OutViewDistance, int32& OutAntiAliasing, int32& OutShadow, int32& OutPostProcess,
+		int32& OutTexture, int32& OutEffects, float& OutResolution);
+
+	// 적용할 값이 달라졌나(전체·항목별 품질·렌더 배율·프레임 제한·VSync, 창은 빼고).
+	VALOR_API bool QualityDiffers(const FValorGraphicsSettings& A, const FValorGraphicsSettings& B);
+
+	// 렌더 배율 선택지(50~100, 10씩).
+	VALOR_API const TArray<int32>& GetRenderScaleOptions();
 
 	// 설정 창 선택지.
 	VALOR_API const TArray<int32>& GetFrameRateOptions();

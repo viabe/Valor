@@ -18,7 +18,7 @@
 
 // =====================================================================================================
 // 개발 도구: 화면 설정과 조준선 코드(8-5). 데스매치 혼자.
-//  1) 설정 창 VIDEO 탭: 품질 [<] 두 번(EPIC → MEDIUM), 프레임 제한 [>] 세 번(→ 120), VSYNC ON을 클릭 영역으로 → 저장값과
+//  1) 설정 창 VIDEO 탭: 품질 [<] 두 번(EPIC → MEDIUM), 프레임 제한 [>] 세 번(→ 120), VSYNC ON, 그림자 [>](→ HIGH, 9-4), 렌더 배율 [<](→ 90%)을 클릭 영역으로 → 저장값과
 //     엔진 값(확장성 단계, t.MaxFPS, r.VSync)이 바로 바뀐다. 캡처.
 //  2) CROSSHAIR 탭: 클립보드에 발로란트 코드를 넣고 PASTE CODE → 조준선이 바뀐다(캡처). COPY CODE → 클립보드에 같은 코드.
 //  3) 콘솔 ValorCrosshairImport(빨강) / ValorCrosshairExport.
@@ -124,18 +124,24 @@ namespace ValorVideoSettingsFlowTool
 				HUD->NotifyHitBoxClick(TEXT("Set_FpsLimit_Plus"));
 				HUD->NotifyHitBoxClick(TEXT("Set_FpsLimit_Plus"));
 				HUD->NotifyHitBoxClick(TEXT("Set_VSync_On"));
+				// 9-4: 전체 MEDIUM 뒤 그림자만 HIGH, 렌더 배율 90%.
+				HUD->NotifyHitBoxClick(TEXT("Set_Shadows_Plus"));
+				HUD->NotifyHitBoxClick(TEXT("Set_RenderScale_Minus"));
 				const FValorGraphicsSettings& Graphics = Settings.GetGraphics();
 				const Scalability::FQualityLevels Levels = Scalability::GetQualityLevels();
 				Test->AddInfo(FString::Printf(TEXT("VIDEO after clicks: quality=%d fps=%d vsync=%d customized=%d | engine view=%d shadow=%d maxfps=%.0f r.vsync=%d"),
 					Graphics.Quality, Graphics.FrameRateLimit, Graphics.bVSync ? 1 : 0, Graphics.bCustomized ? 1 : 0, Levels.ViewDistanceQuality, Levels.ShadowQuality,
 					GetCVarFloat(TEXT("t.MaxFPS")), GetCVarInt(TEXT("r.VSync"))));
 				Expect(Graphics.Quality == 1 && Graphics.FrameRateLimit == 120 && Graphics.bVSync && Graphics.bCustomized, TEXT("저장값: MEDIUM, 120 FPS, VSYNC ON"));
-				Expect(Levels.ViewDistanceQuality == 1 && Levels.ShadowQuality == 1, TEXT("엔진 확장성 MEDIUM"));
+				Expect(Graphics.ShadowQuality == 2 && Graphics.TextureQuality == 1 && Graphics.RenderScale == 90, TEXT("저장값: 그림자 HIGH, 텍스처 MEDIUM, 렌더 배율 90"));
+				Expect(Levels.ViewDistanceQuality == 1 && Levels.TextureQuality == 1 && Levels.ShadowQuality == 2, TEXT("엔진 확장성 MEDIUM, 그림자만 HIGH"));
+				Expect(FMath::IsNearlyEqual(Levels.ResolutionQuality, 90.0f), TEXT("엔진 렌더 배율 90"));
 				Expect(FMath::IsNearlyEqual(GetCVarFloat(TEXT("t.MaxFPS")), 120.0f), TEXT("t.MaxFPS 120"));
 				Expect(GetCVarInt(TEXT("r.VSync")) == 1, TEXT("r.VSync 1"));
 				const FString Saved = GConfig->GetStr(SettingsSection, TEXT("Graphics"), GGameUserSettingsIni);
 				Test->AddInfo(FString::Printf(TEXT("VIDEO saved: %s"), *Saved));
-				Expect(Saved.Contains(TEXT("Quality=1")) && Saved.Contains(TEXT("FrameRateLimit=120")), TEXT("저장 파일에 쓰임"));
+				Expect(Saved.Contains(TEXT("Quality=1")) && Saved.Contains(TEXT("FrameRateLimit=120")) && Saved.Contains(TEXT("ShadowQuality=2")) && Saved.Contains(TEXT("RenderScale=90")),
+					TEXT("저장 파일에 쓰임"));
 				Step = 2;
 				Wait(0.5);
 				return false;
@@ -203,7 +209,7 @@ namespace ValorVideoSettingsFlowTool
 				Test->AddInfo(FString::Printf(TEXT("VIDEO reset: quality=%d fps=%d vsync=%d | engine view=%d maxfps=%.0f r.vsync=%d"), Graphics.Quality, Graphics.FrameRateLimit,
 					Graphics.bVSync ? 1 : 0, Scalability::GetQualityLevels().ViewDistanceQuality, GetCVarFloat(TEXT("t.MaxFPS")), GetCVarInt(TEXT("r.VSync"))));
 				Expect(Graphics.Quality == 3 && Graphics.FrameRateLimit == 0 && !Graphics.bVSync, TEXT("초기화: EPIC, 제한 없음, VSYNC OFF"));
-				Expect(Scalability::GetQualityLevels().ViewDistanceQuality == 3 && GetCVarInt(TEXT("r.VSync")) == 0 && GetCVarFloat(TEXT("t.MaxFPS")) <= 0.0f, TEXT("초기화가 엔진에도"));
+				Expect(Scalability::GetQualityLevels().ViewDistanceQuality == 3 && Scalability::GetQualityLevels().ShadowQuality == 3 && GetCVarInt(TEXT("r.VSync")) == 0 && GetCVarFloat(TEXT("t.MaxFPS")) <= 0.0f, TEXT("초기화가 엔진에도"));
 				Controller->SetSettingsOpen(false);
 				Restore();
 				return true;

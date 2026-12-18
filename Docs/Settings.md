@@ -64,9 +64,11 @@
 
 | 묶음 | 항목 |
 |---|---|
-| DISPLAY | 창 모드(FULLSCREEN / BORDERLESS / WINDOWED), 해상도(DESKTOP 또는 모니터가 쓸 수 있는 해상도) |
+| DISPLAY | 창 모드(FULLSCREEN / BORDERLESS / WINDOWED), 해상도(DESKTOP 또는 모니터가 쓸 수 있는 해상도), 렌더 배율(50~100%, 9-4) |
 | PERFORMANCE | 그래픽 품질(LOW / MEDIUM / HIGH / EPIC, 엔진 확장성 전체 단계), 프레임 제한(UNLIMITED, 30·60·120·144·165·240·360), VSYNC |
+| DETAILS(9-4) | 항목별 품질 LOW~EPIC: 그림자, 텍스처, 효과, 후처리, 안티에일리어싱, 시야 거리(엔진 확장성 항목). 그래픽 품질을 바꾸면 모두 그 값으로 맞춰지고, 그 뒤 하나씩 바꾼다. 식생·셰이딩·반사·전역 조명은 그래픽 품질을 따른다 |
 
+- 9-4 전 저장 파일에는 항목별 값이 없다(-1). 그러면 그래픽 품질을 따른다. 렌더 배율은 엔진 `ResolutionQuality`(r.ScreenPercentage)다.
 - `[<]`·`[>]`로 고르면 바로 적용하고 저장한다. 해상도·창 모드는 그 값을 바꿨을 때만 창에 적용한다(BORDERLESS는 바탕 화면 크기).
 - 엔진의 `UGameUserSettings`는 저장하지 않고 이 설정 구역(`Graphics=`)에 둔다. 한 번도 바꾸지 않았으면 켤 때 아무것도 적용하지 않는다(엔진 기본 그대로). 바꾼 적이 있으면 켤 때 적용하되, 명령줄에 창 크기·모드(`-ResX`·`-windowed` 등, 확인 도구)를 줬으면 창은 명령줄을 따른다.
 - 데디 서버·`-nullrhi`(그리는 창 없음)는 적용하지 않는다. 규칙은 `Settings/ValorGraphicsSettings.h`.
@@ -144,8 +146,8 @@
 | `Valor.Tools.KeyBindingFlow` | 데스매치 혼자. 런타임 사본 = 원본 줄 수(게임패드 줄 남음), 실제 Space 점프 → `ValorBindKey Jump V` 뒤 Space 안 됨·V 됨, `ValorBindKey2 Jump J` → 실제 J로 점프(보조 키), 칼 → N(3은 안 됨, N으로 칼), F10 KEYS 탭에서 칸 클릭 + K(재장전 = K), Esc 취소(창 유지), 보조 칸 클릭 + L·Backspace로 비움, 사격 → 휠 위(이전 무기와 바뀜), 탭 캡처(`Saved/KeyBindingFlow`), RESET TAB, Esc로 닫기. 끝나면 처음 키로 되돌린다 |
 | `Valor.Settings.Rules` | 감도 → 도, 반전, 줌 비율(밴달 0.8·오퍼레이터 0.4), 막대 값 맞추기, 저장값 검사(NaN·범위), 기본 조준선 = 예전 HUD 값, 색 입력 |
 | `Valor.Settings.CrosshairCode` | 조준선 코드: 기본 `0`, 점 조준선 읽기 → 다시 내보내면 같은 코드, 사용자 색·안쪽 선 값·다른 구역 무시, 범위 자르기·모르는 키, 잘못된 코드(빈 글, 0 아님, 값 없음, 숫자 아님, 색 아님)는 그대로 |
-| `Valor.Settings.Graphics` | 선택지 넘기기(끝에서 멈춤, 목록에 없는 값), 저장값 검사, 명령줄 창 크기 우선, 표시 글 |
-| `Valor.Tools.VideoSettingsFlow` | 데스매치 혼자. VIDEO 탭 클릭(품질 MEDIUM, 120 FPS, VSYNC) → 저장값·엔진 값(확장성, `t.MaxFPS`, `r.VSync`)·저장 파일, 캡처. CROSSHAIR 탭 PASTE CODE(조준선이 바뀜, 캡처) → COPY CODE(같은 코드), 잘못된 코드는 그대로. 콘솔 가져오기·내보내기. VIDEO 탭 RESET TAB → 엔진도 기본. 창 모드·해상도는 누르지 않는다. 끝나면 설정·클립보드를 처음대로 (`Saved/VideoSettingsFlow`) |
+| `Valor.Settings.Graphics` | 선택지 넘기기(끝에서 멈춤, 목록에 없는 값), 저장값 검사, 명령줄 창 크기 우선, 표시 글, 항목별 품질(이전 파일은 전체 품질, 범위, 전체 품질이 모두 맞춤, 엔진 값, 다시 적용 판정) |
+| `Valor.Tools.VideoSettingsFlow` | 데스매치 혼자. VIDEO 탭 클릭(품질 MEDIUM, 120 FPS, VSYNC, 그림자만 HIGH, 렌더 배율 90%) → 저장값·엔진 값(확장성 항목, 렌더 배율, `t.MaxFPS`, `r.VSync`)·저장 파일, 캡처. CROSSHAIR 탭 PASTE CODE(조준선이 바뀜, 캡처) → COPY CODE(같은 코드), 잘못된 코드는 그대로. 콘솔 가져오기·내보내기. VIDEO 탭 RESET TAB → 엔진도 기본. 창 모드·해상도는 누르지 않는다. 끝나면 설정·클립보드를 처음대로 (`Saved/VideoSettingsFlow`) |
 | `Valor.Settings.Audio` | 볼륨 범위 자르기(NaN은 1), 분류별 볼륨, 창이 뒤에 있을 때 곱, 퍼센트 글자 |
 | `Valor.Tools.AudioSettingsFlow` | 데스매치 혼자(소리 켬). AUDIO 탭 클릭(MASTER 95%, SOUND EFFECTS 90%, MUTE WHEN UNFOCUSED ON) → 저장값·저장 파일·`FApp` 곱 0, 캡처(`Saved/AudioSettingsFlow`). RESET TAB → 기본·곱 1. 끝나면 처음대로 |
 | `Valor.Tools.SettingsFlow` | 데스매치 혼자. 예전 경로 속도 측정, 실제 마우스 입력 100카운트로 감도 0.5 = 3.5도(좌우·위·반전), 실제 우클릭으로 HOLD/TOGGLE, 조준 중 2.8도, 실제 F10으로 창 열기(커서·시점 멈춤·사격 막힘), 클릭 영역으로 값 바꾸기, 두 탭과 게임 조준선 캡처(`Saved/SettingsFlow`), 저장 파일 확인, 실제 Esc로 닫기. 끝나면 사용자 설정을 처음대로 되돌린다 |
@@ -159,4 +161,4 @@ UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=DM" -game
 ## 8. 나중에
 
 - 설정 창과 미리보기는 캔버스로 그렸다(글자는 기본 폰트라 영어). 디자인 단계에서 UMG로 옮긴다. 설정 값 구조(`UValorUserSettings`)는 그대로 쓴다.
-- 조준·저격 조준선 따로(코드의 A·S 구역)는 아직 없다. 그래픽은 전체 단계 하나(항목별 품질은 없음).
+- 조준·저격 조준선 따로(코드의 A·S 구역)는 아직 없다.

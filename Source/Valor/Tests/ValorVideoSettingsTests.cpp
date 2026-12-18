@@ -92,6 +92,31 @@ bool FValorGraphicsRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("0은 바탕 화면"), GetResolutionLabel(0, 0), FString(TEXT("DESKTOP")));
 	TestEqual(TEXT("제한 없음 글"), GetFrameRateLabel(0), FString(TEXT("UNLIMITED")));
 	TestEqual(TEXT("품질 글"), FString(GetQualityLabel(1)), FString(TEXT("MEDIUM")));
+
+	// 항목별 품질(9-4).
+	FValorGraphicsSettings Old;
+	Old.Quality = 1;
+	Sanitize(Old);
+	TestEqual(TEXT("이전 저장 파일(-1) → 전체 품질을 따름"), Old.ShadowQuality, 1);
+	TestEqual(TEXT("렌더 배율 기본 100"), Old.RenderScale, 100);
+	FValorGraphicsSettings Details = Old;
+	Details.TextureQuality = 7;
+	Details.RenderScale = 10;
+	Sanitize(Details);
+	TestEqual(TEXT("항목 품질 3까지"), Details.TextureQuality, 3);
+	TestEqual(TEXT("렌더 배율 50 이상"), Details.RenderScale, MinRenderScale);
+	SetOverallQuality(Details, 2);
+	TestTrue(TEXT("전체 품질 → 모든 항목"), Details.ShadowQuality == 2 && Details.TextureQuality == 2 && Details.ViewDistanceQuality == 2 && Details.AntiAliasingQuality == 2);
+	Details.ShadowQuality = 0;
+	int32 View = 0, AntiAliasing = 0, Shadow = 0, PostProcess = 0, Texture = 0, Effects = 0;
+	float Resolution = 0.0f;
+	BuildQualityLevels(Details, View, AntiAliasing, Shadow, PostProcess, Texture, Effects, Resolution);
+	TestTrue(TEXT("엔진 값: 그림자만 낮음"), Shadow == 0 && View == 2 && Texture == 2 && Effects == 2);
+	TestEqual(TEXT("엔진 값: 렌더 배율"), Resolution, 50.0f);
+	FValorGraphicsSettings Same = Details;
+	TestFalse(TEXT("같으면 다시 적용 안 함"), QualityDiffers(Details, Same));
+	Same.EffectsQuality = 1;
+	TestTrue(TEXT("항목 하나만 달라도 적용"), QualityDiffers(Details, Same));
 	return true;
 }
 

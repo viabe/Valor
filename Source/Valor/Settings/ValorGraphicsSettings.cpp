@@ -50,9 +50,79 @@ namespace ValorGraphicsRules
 		return X > 0 && Y > 0 ? FString::Printf(TEXT("%d x %d"), X, Y) : FString(TEXT("DESKTOP"));
 	}
 
+	int32& GetDetail(FValorGraphicsSettings& Settings, EDetail Detail)
+	{
+		switch (Detail)
+		{
+		case EDetail::Shadows: return Settings.ShadowQuality;
+		case EDetail::Textures: return Settings.TextureQuality;
+		case EDetail::Effects: return Settings.EffectsQuality;
+		case EDetail::PostProcess: return Settings.PostProcessQuality;
+		case EDetail::AntiAliasing: return Settings.AntiAliasingQuality;
+		default: return Settings.ViewDistanceQuality;
+		}
+	}
+
+	int32 GetDetail(const FValorGraphicsSettings& Settings, EDetail Detail)
+	{
+		return GetDetail(const_cast<FValorGraphicsSettings&>(Settings), Detail);
+	}
+
+	void SetOverallQuality(FValorGraphicsSettings& Settings, int32 Quality)
+	{
+		Settings.Quality = FMath::Clamp(Quality, 0, MaxQuality);
+		for (int32 Index = 0; Index < static_cast<int32>(EDetail::Count); ++Index)
+		{
+			GetDetail(Settings, static_cast<EDetail>(Index)) = Settings.Quality;
+		}
+	}
+
+	void BuildQualityLevels(const FValorGraphicsSettings& InSettings, int32& OutViewDistance, int32& OutAntiAliasing, int32& OutShadow, int32& OutPostProcess,
+		int32& OutTexture, int32& OutEffects, float& OutResolution)
+	{
+		FValorGraphicsSettings Settings = InSettings;
+		Sanitize(Settings);
+		OutViewDistance = Settings.ViewDistanceQuality;
+		OutAntiAliasing = Settings.AntiAliasingQuality;
+		OutShadow = Settings.ShadowQuality;
+		OutPostProcess = Settings.PostProcessQuality;
+		OutTexture = Settings.TextureQuality;
+		OutEffects = Settings.EffectsQuality;
+		OutResolution = static_cast<float>(Settings.RenderScale);
+	}
+
+	bool QualityDiffers(const FValorGraphicsSettings& A, const FValorGraphicsSettings& B)
+	{
+		if (A.Quality != B.Quality || A.RenderScale != B.RenderScale || A.FrameRateLimit != B.FrameRateLimit || A.bVSync != B.bVSync)
+		{
+			return true;
+		}
+		for (int32 Index = 0; Index < static_cast<int32>(EDetail::Count); ++Index)
+		{
+			if (GetDetail(A, static_cast<EDetail>(Index)) != GetDetail(B, static_cast<EDetail>(Index)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	const TArray<int32>& GetRenderScaleOptions()
+	{
+		static const TArray<int32> Options = {50, 60, 70, 80, 90, 100};
+		return Options;
+	}
+
 	void Sanitize(FValorGraphicsSettings& Settings)
 	{
 		Settings.Quality = FMath::Clamp(Settings.Quality, 0, MaxQuality);
+		// 항목별 품질(9-4): 없으면(-1, 이전 저장 파일) 전체 품질을 따른다.
+		for (int32 Index = 0; Index < static_cast<int32>(EDetail::Count); ++Index)
+		{
+			int32& Detail = GetDetail(Settings, static_cast<EDetail>(Index));
+			Detail = Detail < 0 ? Settings.Quality : FMath::Min(Detail, MaxQuality);
+		}
+		Settings.RenderScale = FMath::Clamp(Settings.RenderScale, MinRenderScale, 100);
 		Settings.FrameRateLimit = Settings.FrameRateLimit <= 0 ? 0 : FMath::Clamp(Settings.FrameRateLimit, 30, 1000);
 		Settings.WindowMode = FMath::Clamp(Settings.WindowMode, 0, 2);
 		if (Settings.ResolutionX < 640 || Settings.ResolutionY < 480 || Settings.ResolutionX > 16384 || Settings.ResolutionY > 16384)
@@ -111,6 +181,9 @@ namespace ValorGraphicsRules
 
 		Scalability::FQualityLevels Levels = Scalability::GetQualityLevels();
 		Levels.SetFromSingleQualityLevel(Settings.Quality);
+		// 항목별 품질·렌더 배율(9-4).
+		BuildQualityLevels(Settings, Levels.ViewDistanceQuality, Levels.AntiAliasingQuality, Levels.ShadowQuality, Levels.PostProcessQuality, Levels.TextureQuality,
+			Levels.EffectsQuality, Levels.ResolutionQuality);
 		Scalability::SetQualityLevels(Levels, true);
 
 		GEngine->SetMaxFPS(static_cast<float>(Settings.FrameRateLimit));

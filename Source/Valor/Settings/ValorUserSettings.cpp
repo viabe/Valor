@@ -34,8 +34,7 @@ void UValorUserSettings::Save()
 	// 화면(8-5): 바뀌었으면 바로 적용하고, 그 뒤로는 켤 때도 적용한다.
 	const bool bWindowChanged = Graphics.WindowMode != AppliedGraphics.WindowMode || Graphics.ResolutionX != AppliedGraphics.ResolutionX
 		|| Graphics.ResolutionY != AppliedGraphics.ResolutionY;
-	const bool bGraphicsChanged = bWindowChanged || Graphics.Quality != AppliedGraphics.Quality || Graphics.FrameRateLimit != AppliedGraphics.FrameRateLimit
-		|| Graphics.bVSync != AppliedGraphics.bVSync;
+	const bool bGraphicsChanged = bWindowChanged || ValorGraphicsRules::QualityDiffers(Graphics, AppliedGraphics);
 	if (bGraphicsChanged)
 	{
 		Graphics.bCustomized = true;

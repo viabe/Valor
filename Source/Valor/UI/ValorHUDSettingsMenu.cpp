@@ -153,6 +153,24 @@ namespace ValorSettingsMenu
 		return Item;
 	}
 
+	// 항목별 품질 한 줄(9-4, VIDEO 탭 DETAILS). 함수 포인터에 담으려고 항목을 템플릿 인자로 받는다.
+	template <ValorGraphicsRules::EDetail Detail>
+	FItem MakeDetail(const TCHAR* Id, const TCHAR* Label)
+	{
+		return MakeChoice(Id, Label,
+			[](const UValorUserSettings& S) { return ValorGraphicsRules::GetDetail(S.GetGraphics(), Detail); },
+			[](UValorUserSettings& S, int32 Value) { ValorGraphicsRules::GetDetail(S.EditGraphics(), Detail) = Value; },
+			[]() { return TArray<int32>{0, 1, 2, 3}; },
+			[](int32 Value) { return FString(ValorGraphicsRules::GetQualityLabel(Value)); });
+	}
+
+	// 조준선 색 견본 이름(GetCrosshairColorPresets 순서, 발로란트 코드 c 0~7).
+	FString GetColorPresetName(int32 Index)
+	{
+		static const TCHAR* const Names[] = {TEXT("WHITE"), TEXT("GREEN"), TEXT("YELLOW GREEN"), TEXT("GREEN YELLOW"), TEXT("YELLOW"), TEXT("CYAN"), TEXT("PINK"), TEXT("RED")};
+		return Index >= 0 && Index < UE_ARRAY_COUNT(Names) ? FString(Names[Index]) : FString(TEXT("CUSTOM"));
+	}
+
 	// 0 조작, 1 조준선, 2 키, 3 플레이어(음소거, 7-6. 항목 표 없이 지금 있는 사람 목록을 그린다), 4 화면(8-5), 5 소리(9-1).
 	constexpr int32 NumTabs = 6;
 
@@ -263,12 +281,17 @@ namespace ValorSettingsMenu
 					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().ResolutionX = Value / 10000; S.EditGraphics().ResolutionY = Value % 10000; },
 					[]() { return ValorGraphicsRules::GetResolutionOptions(); },
 					[](int32 Value) { return ValorGraphicsRules::GetResolutionLabel(Value / 10000, Value % 10000); }),
+				MakeChoice(TEXT("RenderScale"), TEXT("RENDER SCALE"),
+					[](const UValorUserSettings& S) { return S.GetGraphics().RenderScale; },
+					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().RenderScale = Value; },
+					[]() { return ValorGraphicsRules::GetRenderScaleOptions(); },
+					[](int32 Value) { return FString::Printf(TEXT("%d%%"), Value); }),
 			},
 			{
 				MakeHeader(TEXT("PERFORMANCE")),
 				MakeChoice(TEXT("Quality"), TEXT("GRAPHICS QUALITY"),
 					[](const UValorUserSettings& S) { return S.GetGraphics().Quality; },
-					[](UValorUserSettings& S, int32 Value) { S.EditGraphics().Quality = Value; },
+					[](UValorUserSettings& S, int32 Value) { ValorGraphicsRules::SetOverallQuality(S.EditGraphics(), Value); },
 					[]() { return TArray<int32>{0, 1, 2, 3}; },
 					[](int32 Value) { return FString(ValorGraphicsRules::GetQualityLabel(Value)); }),
 				MakeChoice(TEXT("FpsLimit"), TEXT("FRAME RATE LIMIT"),
@@ -277,6 +300,16 @@ namespace ValorSettingsMenu
 					[]() { return ValorGraphicsRules::GetFrameRateOptions(); },
 					[](int32 Value) { return ValorGraphicsRules::GetFrameRateLabel(Value); }),
 				MakeBool(TEXT("VSync"), TEXT("VSYNC"), [](UValorUserSettings& S) -> bool& { return S.EditGraphics().bVSync; }),
+			},
+			{
+				// 항목별 품질(9-4). GRAPHICS QUALITY를 바꾸면 모두 그 값으로 맞춰진다.
+				MakeHeader(TEXT("DETAILS")),
+				MakeDetail<ValorGraphicsRules::EDetail::Shadows>(TEXT("Shadows"), TEXT("SHADOWS")),
+				MakeDetail<ValorGraphicsRules::EDetail::Textures>(TEXT("Textures"), TEXT("TEXTURES")),
+				MakeDetail<ValorGraphicsRules::EDetail::Effects>(TEXT("Effects"), TEXT("EFFECTS")),
+				MakeDetail<ValorGraphicsRules::EDetail::PostProcess>(TEXT("PostProcess"), TEXT("POST PROCESSING")),
+				MakeDetail<ValorGraphicsRules::EDetail::AntiAliasing>(TEXT("AntiAliasing"), TEXT("ANTI-ALIASING")),
+				MakeDetail<ValorGraphicsRules::EDetail::ViewDistance>(TEXT("ViewDistance"), TEXT("VIEW DISTANCE")),
 			}};
 
 		// 5: 소리. 바꾸면 바로 적용하고 저장한다(UValorUserSettings::Save → ValorAudioRules::Apply).
@@ -914,7 +947,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	// 화면 탭(8-5).
 	if (Tab == 4)
 	{
-		DrawShadowedText(TEXT("CHANGES APPLY RIGHT AWAY.  RESOLUTION APPLIES TO FULLSCREEN / WINDOWED.  BORDERLESS USES THE DESKTOP SIZE."),
+		DrawShadowedText(TEXT("CHANGES APPLY RIGHT AWAY.  GRAPHICS QUALITY SETS ALL DETAILS.  RENDER SCALE BELOW 100% IS FASTER BUT BLURRIER.  BORDERLESS USES THE DESKTOP SIZE."),
 			HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
 	}
 
