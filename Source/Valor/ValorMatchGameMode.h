@@ -84,6 +84,11 @@ public:
 	// 접속이 끊겨 캐릭터를 치우기 직전(AValorPlayerController::PawnLeavingGame). 구매 단계면 지금 장비를 남길 수 있게 기록한다.
 	void HandlePawnLeavingGame(AController& Leaving);
 
+	// === 대기실 팀 바꾸기(7-7) ===
+	// 상대 팀으로 옮긴다(서버 RPC가 부른다). 규칙은 ValorLobbyRules: 0라운드 대기 중에만, 한 팀 5명까지.
+	// 옮기면 새 팀 스폰에 다시 세운다. 결과·이유는 그 사람의 채팅 창에 안내로 보낸다.
+	void HandleTeamSwitchRequest(AController* Player);
+
 	// === 항복 투표(7-3) ===
 	// 플레이어의 표(서버 RPC가 부른다). 우리 팀 투표가 없으면 찬성은 새 투표를 시작한다(시작한 사람은 찬성).
 	// 시작할 수 없으면 이유를 그 사람에게만 알린다. 규칙은 ValorSurrenderRules.
@@ -250,6 +255,8 @@ private:
 	// 같은 온라인 ID의 보관 기록이 있으면 새 PlayerState로 되돌리고 true.
 	bool RestoreDisconnectedPlayer(AValorPlayerState& PlayerState);
 	void ClearDisconnectedPlayers();
+	// 점수판용 복제 목록(AValorGameState::DisconnectedPlayers)을 보관 기록에 맞춘다(7-7). 보관 기록이 바뀌는 곳마다 부른다.
+	void RefreshDisconnectedView();
 	// 팀 자리 수: 접속 중인 사람 + 그 팀의 보관 기록(나간 사람의 자리를 새로 온 사람이 채우지 않는다).
 	int32 CountTeamSlots(EValorTeam Team) const;
 	// 라운드 시작 준비(구매 기록 지우기, 스킬 충전, 경제 초기화·연장전 크레딧). 접속 중인 사람과 보관 기록이 같이 쓴다.

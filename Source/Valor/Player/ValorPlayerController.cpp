@@ -811,6 +811,28 @@ void AValorPlayerController::ClientSurrenderNotice_Implementation(const FString&
 	SurrenderNoticeTime = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 }
 
+// ======================================================================================
+// 대기실 팀 바꾸기(7-7)
+// ======================================================================================
+
+void AValorPlayerController::SwitchTeam()
+{
+	ServerSwitchTeam();
+}
+
+void AValorPlayerController::ValorSwitchTeam()
+{
+	SwitchTeam();
+}
+
+void AValorPlayerController::ServerSwitchTeam_Implementation()
+{
+	if (AValorMatchGameMode* MatchGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AValorMatchGameMode>() : nullptr)
+	{
+		MatchGameMode->HandleTeamSwitchRequest(this);
+	}
+}
+
 void AValorPlayerController::ServerDebugSetCredits_Implementation(int32 Amount)
 {
 #if !UE_BUILD_SHIPPING

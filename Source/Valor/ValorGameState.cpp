@@ -61,6 +61,7 @@ void AValorGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AValorGameState, LastRoundEndReason);
 	DOREPLIFETIME(AValorGameState, MatchWinner);
 	DOREPLIFETIME(AValorGameState, SurrenderedTeam);
+	DOREPLIFETIME(AValorGameState, DisconnectedPlayers);
 }
 
 void AValorGameState::BuildShopCatalog()
@@ -169,6 +170,21 @@ void AValorGameState::SetSurrenderedTeam(EValorTeam Team)
 	if (HasAuthority())
 	{
 		SurrenderedTeam = Team;
+		ForceNetUpdate();
+	}
+}
+
+bool FValorDisconnectedPlayerView::operator==(const FValorDisconnectedPlayerView& Other) const
+{
+	return PlayerName == Other.PlayerName && Team == Other.Team && AgentClass == Other.AgentClass && Kills == Other.Kills && Deaths == Other.Deaths
+		&& Assists == Other.Assists && CombatScore == Other.CombatScore && Credits == Other.Credits && UltimatePoints == Other.UltimatePoints;
+}
+
+void AValorGameState::SetDisconnectedPlayers(const TArray<FValorDisconnectedPlayerView>& Players)
+{
+	if (HasAuthority() && Players != DisconnectedPlayers)
+	{
+		DisconnectedPlayers = Players;
 		ForceNetUpdate();
 	}
 }

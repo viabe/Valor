@@ -207,6 +207,35 @@ namespace ValorSurrenderRules
 	}
 }
 
+namespace ValorLobbyRules
+{
+	EValorTeamSwitchBlock CanSwitchTeam(EValorRoundPhase Phase, int32 RoundNumber, EValorTeam CurrentTeam, int32 TargetTeamCount, int32 TeamSizeLimit)
+	{
+		if (Phase != EValorRoundPhase::WaitingToStart || RoundNumber > 0)
+		{
+			return EValorTeamSwitchBlock::NotInLobby;
+		}
+		if (CurrentTeam == EValorTeam::None)
+		{
+			return EValorTeamSwitchBlock::NoTeam;
+		}
+		return TargetTeamCount >= TeamSizeLimit ? EValorTeamSwitchBlock::TeamFull : EValorTeamSwitchBlock::None;
+	}
+
+	FString GetSwitchMessage(EValorTeamSwitchBlock Block, EValorTeam NewTeam)
+	{
+		const TCHAR* TeamName = NewTeam == EValorTeam::TeamA ? TEXT("TEAM A") : TEXT("TEAM B");
+		switch (Block)
+		{
+		case EValorTeamSwitchBlock::None: return FString::Printf(TEXT("YOU JOINED %s"), TeamName);
+		case EValorTeamSwitchBlock::NotInLobby: return TEXT("YOU CAN ONLY SWITCH TEAMS IN THE LOBBY");
+		case EValorTeamSwitchBlock::NoTeam: return TEXT("YOU ARE NOT ON A TEAM");
+		case EValorTeamSwitchBlock::TeamFull: return FString::Printf(TEXT("%s IS FULL"), TeamName);
+		default: return FString();
+		}
+	}
+}
+
 namespace ValorSpikeRules
 {
 	float AdvancePlant(float Progress, float DeltaSeconds, bool bPlanting)

@@ -397,6 +397,19 @@ namespace ValorReconnectTool
 					++AbsenceCount;
 				}
 				bWasAPresent = bAPresent;
+				// 나가 있는 동안 점수판 복제 목록(7-7)에 A가 팀·사망 기록과 함께 보여야 한다.
+				const AValorGameState* ValorState = World.GetGameState<AValorGameState>();
+				if (!bAPresent && ValorState && DisconnectedRowSeen < AbsenceCount)
+				{
+					for (const FValorDisconnectedPlayerView& Row : ValorState->GetDisconnectedPlayers())
+					{
+						if (Row.PlayerName == NameA() && Row.Team != EValorTeam::None)
+						{
+							++DisconnectedRowSeen;
+							Test->AddInfo(FString::Printf(TEXT("RECON ClientB: scoreboard DISCONNECTED row for A (team=%d deaths=%d credits=%d)"), static_cast<int32>(Row.Team), Row.Deaths, Row.Credits));
+						}
+					}
+				}
 				if (AbsenceCount < 2 || !A || !A->IsAlive())
 				{
 					return false;
@@ -404,6 +417,8 @@ namespace ValorReconnectTool
 				const AValorPlayerState* StateA = FindPlayerState<AValorPlayerState>(World, NameA());
 				Test->AddInfo(FString::Printf(TEXT("RECON ClientB sees A back: deaths=%d team=%d"), StateA ? StateA->GetDeaths() : -1, StateA ? static_cast<int32>(StateA->GetTeam()) : -1));
 				Expect(StateA && StateA->GetDeaths() == 1, TEXT("B 화면: 돌아온 A의 사망 기록 그대로"));
+				Expect(DisconnectedRowSeen == 2, TEXT("B 점수판: A가 나갈 때마다 DISCONNECTED 줄"));
+				Expect(ValorState && ValorState->GetDisconnectedPlayers().IsEmpty(), TEXT("B 점수판: 돌아온 A의 DISCONNECTED 줄이 없어짐"));
 				Session->ReturnToMainMenu();
 				Step = 2;
 				return false;
@@ -474,6 +489,8 @@ namespace ValorReconnectTool
 		double BackSince = 0.0;
 		bool bWasAPresent = false;
 		int32 AbsenceCount = 0;
+		// B 점수판의 DISCONNECTED 줄(7-7)에서 나가 있는 A를 본 횟수(나간 번마다 한 번).
+		int32 DisconnectedRowSeen = 0;
 	};
 }
 

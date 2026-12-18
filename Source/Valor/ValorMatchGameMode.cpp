@@ -341,6 +341,7 @@ void AValorMatchGameMode::SaveDisconnectedPlayer(AController& Exiting)
 	Saved->SetReplicates(false);
 	Saved->SetIsInactive(true);
 	DisconnectedPlayers.Add(Saved);
+	RefreshDisconnectedView();
 	UE_LOG(LogValorMatch, Log, TEXT("%s 나감: 자리를 남겨 둠(라운드 %d, 크레딧 %d, 장비 %s)"), *Saved->GetPlayerName(), RoundNumber, Saved->GetCredits(),
 		Saved->CarriedLoadout.bValid ? TEXT("남김") : TEXT("없음"));
 }
@@ -370,6 +371,7 @@ bool AValorMatchGameMode::RestoreDisconnectedPlayer(AValorPlayerState& PlayerSta
 
 	AValorPlayerState* Saved = DisconnectedPlayers[Index];
 	DisconnectedPlayers.RemoveAt(Index);
+	RefreshDisconnectedView();
 	Saved->CopyMatchRecordTo(PlayerState);
 	// 이름은 클라가 곧 보내지만, 그 전에도 점수판에 원래 이름이 보이도록.
 	PlayerState.SetPlayerName(Saved->GetPlayerName());
@@ -410,6 +412,62 @@ void AValorMatchGameMode::ClearDisconnectedPlayers()
 		}
 	}
 	DisconnectedPlayers.Reset();
+	RefreshDisconnectedView();
+}
+
+void AValorMatchGameMode::RefreshDisconnectedView()
+{
+	AValorGameState* ValorGameState = GetValorGameState();
+	if (!ValorGameState)
+	{
+		return;
+	}
+	TArray<FValorDisconnectedPlayerView> Views;
+	for (const AValorPlayerState* Saved : DisconnectedPlayers)
+	{
+		if (!Saved)
+		{
+			continue;
+		}
+		FValorDisconnectedPlayerView& View = Views.AddDefaulted_GetRef();
+		View.PlayerName = Saved->GetPlayerName();
+		View.Team = Saved->GetTeam();
+		View.AgentClass = Saved->GetAgentClass();
+		View.Kills = Saved->GetKills();
+		View.Deaths = Saved->GetDeaths();
+		View.Assists = Saved->GetAssists();
+		View.CombatScore = Saved->GetCombatScore();
+		View.Credits = Saved->GetCredits();
+		View.UltimatePoints = Saved->GetUltimatePoints();
+	}
+	ValorGameState->SetDisconnectedPlayers(Views);
+}
+
+// ======================================================================================
+// 대기실 팀 바꾸기(7-7)
+// ======================================================================================
+
+void AValorMatchGameMode::HandleTeamSwitchRequest(AController* Player)
+{
+	AValorPlayerState* PlayerState = Player ? Player->GetPlayerState<AValorPlayerState>() : nullptr;
+	if (!PlayerState)
+	{
+		return;
+	}
+	const EValorTeam CurrentTeam = PlayerState->GetTeam();
+	const EValorTeam NewTeam = ValorTeams::GetOpposingTeam(CurrentTeam);
+	const EValorTeamSwitchBlock Block = ValorLobbyRules::CanSwitchTeam(CurrentPhase, RoundNumber, CurrentTeam, CountTeamSlots(NewTeam));
+	if (Block == EValorTeamSwitchBlock::None)
+	{
+		PlayerState->SetTeam(NewTeam);
+		RebuildSpawnBases();
+		SpawnForRound(Player, CountPlayers(NewTeam) - 1, false);
+		UE_LOG(LogValorMatch, Log, TEXT("%s 팀 바꿈 → %s"), *PlayerState->GetPlayerName(), NewTeam == EValorTeam::TeamA ? TEXT("TeamA") : TEXT("TeamB"));
+	}
+	if (AValorPlayerController* ValorController = Cast<AValorPlayerController>(Player))
+	{
+		ValorController->ClientChatNotice(ValorLobbyRules::GetSwitchMessage(Block, NewTeam));
+	}
 }
 
 const AValorPlayerState* AValorMatchGameMode::FindDisconnectedPlayer(const FString& PlayerName) const
@@ -918,6 +976,7 @@ void AValorMatchGameMode::BeginRound()
 			}
 		}
 	}
+	RefreshDisconnectedView();
 
 	bTeamAHadPlayers = CountPlayers(EValorTeam::TeamA) > 0;
 	bTeamBHadPlayers = CountPlayers(EValorTeam::TeamB) > 0;
@@ -990,6 +1049,7 @@ void AValorMatchGameMode::EndRound(EValorTeam Winner, EValorRoundEndReason Reaso
 			Disconnected->AddCredits(ValorMatchRules::ComputeRoundReward(bWon, bWon ? 0 : LoserStreak));
 		}
 	}
+	RefreshDisconnectedView();
 
 	ValorGameState->SetTeamScores(ScoreA, ScoreB);
 	ValorGameState->SetRoundResult(Winner, Reason);

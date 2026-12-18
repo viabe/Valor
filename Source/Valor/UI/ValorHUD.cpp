@@ -958,7 +958,10 @@ void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
 	const float RowHeight = 26.0f * UIScale;
 	const float Left = CenterX - (Width * 0.5f);
 	const int32 SectionCount = bRounds ? 2 : 1;
-	const float Height = (60.0f * UIScale) + (RowHeight * (Allies.Num() + Enemies.Num() + SectionCount + 1)) + (12.0f * UIScale);
+	// 경기 중에 나가 자리가 남아 있는 사람(7-7): 팀 줄 아래에 DISCONNECTED로.
+	const TArray<FValorDisconnectedPlayerView>& DisconnectedRows = ValorGameState->GetDisconnectedPlayers();
+	const int32 DisconnectedCount = bRounds ? DisconnectedRows.Num() : 0;
+	const float Height = (60.0f * UIScale) + (RowHeight * (Allies.Num() + Enemies.Num() + DisconnectedCount + SectionCount + 1)) + (12.0f * UIScale);
 	float Y = FMath::Max(20.0f * UIScale, CenterY - (Height * 0.5f));
 	DrawRect2D(FLinearColor::Black, Left, Y, Width, Height, 0.72f);
 
@@ -1037,6 +1040,39 @@ void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
 			DrawShadowedText(FString::FromInt(Row->GetKills()), TextColor, KillsX, TextY, SmallFont, UIScale, 0.5f);
 			DrawShadowedText(FString::FromInt(Row->GetDeaths()), TextColor, DeathsX, TextY, SmallFont, UIScale, 0.5f);
 			DrawShadowedText(FString::FromInt(Row->GetAssists()), TextColor, AssistsX, TextY, SmallFont, UIScale, 0.5f);
+			Y += RowHeight;
+		}
+
+		// 나가 있는 사람(7-7): 흐리게, 이름 뒤에 DISCONNECTED. 돌아오면 원래 줄로 돌아간다.
+		const EValorTeam SectionTeam = bAllySection ? LocalTeam : EnemyTeam;
+		for (int32 Index = 0; Index < DisconnectedCount; ++Index)
+		{
+			const FValorDisconnectedPlayerView& Row = DisconnectedRows[Index];
+			if (Row.Team != SectionTeam)
+			{
+				continue;
+			}
+			DrawRect2D(TeamColor, Left + (6.0f * UIScale), Y, Width - (12.0f * UIScale), RowHeight - (3.0f * UIScale), 0.06f);
+			const FLinearColor TextColor(1.0f, 1.0f, 1.0f, 0.4f);
+			const UValorAgentDefinition* Agent = Row.AgentClass ? Row.AgentClass->GetDefaultObject<UValorAgentDefinition>() : nullptr;
+			FString Name = Row.PlayerName.Left(20);
+			if (Agent)
+			{
+				Name += FString::Printf(TEXT("  (%s)"), *Agent->DisplayName.ToString());
+			}
+			const float TextY = Y + (4.0f * UIScale);
+			DrawShadowedText(Name, TextColor, NameX, TextY, SmallFont, UIScale, 0.0f);
+			DrawShadowedText(TEXT("DISCONNECTED"), FLinearColor(1.0f, 0.55f, 0.45f, 0.85f), UltX - (40.0f * UIScale), TextY, SmallFont, UIScale, 1.0f);
+			const int32 UltRequired = Agent ? Agent->Ultimate.UltimatePointsRequired : 0;
+			if (UltRequired > 0)
+			{
+				DrawShadowedText(FString::Printf(TEXT("%d/%d"), Row.UltimatePoints, UltRequired), TextColor, UltX, TextY, SmallFont, UIScale, 0.5f);
+			}
+			DrawShadowedText(bAllySection ? FString::FromInt(Row.Credits) : FString(TEXT("-")), TextColor, CreditsX, TextY, SmallFont, UIScale, 0.5f);
+			DrawShadowedText(FString::FromInt(ValorScoreRules::ComputeAverageCombatScore(Row.CombatScore, RoundsPlayed)), TextColor, AcsX, TextY, SmallFont, UIScale, 0.5f);
+			DrawShadowedText(FString::FromInt(Row.Kills), TextColor, KillsX, TextY, SmallFont, UIScale, 0.5f);
+			DrawShadowedText(FString::FromInt(Row.Deaths), TextColor, DeathsX, TextY, SmallFont, UIScale, 0.5f);
+			DrawShadowedText(FString::FromInt(Row.Assists), TextColor, AssistsX, TextY, SmallFont, UIScale, 0.5f);
 			Y += RowHeight;
 		}
 	};
@@ -1119,7 +1155,7 @@ void AValorHUD::DrawMatchStatus(float CenterX, float UIScale)
 		{
 			Humans += Player && !Player->IsABot() ? 1 : 0;
 		}
-		const FString LobbyText = FString::Printf(TEXT("LOBBY  |  %d / %d PLAYERS  |  %s"), Humans, ValorGameState->GetLobbyMinPlayers(),
+		const FString LobbyText = FString::Printf(TEXT("LOBBY  |  %d / %d PLAYERS  |  %s  |  F10: SWITCH TEAM"), Humans, ValorGameState->GetLobbyMinPlayers(),
 			TimeRemaining >= 0.0f ? TEXT("MATCH STARTS SOON") : TEXT("WAITING FOR PLAYERS TO JOIN"));
 		DrawShadowedText(LobbyText, FLinearColor(0.95f, 0.9f, 0.6f, 1.0f), CenterX, Top + BoxHeight + (8.0f * UIScale), SmallFont, UIScale, 0.5f);
 	}

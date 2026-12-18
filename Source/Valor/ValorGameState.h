@@ -40,6 +40,43 @@ struct FValorKillFeedEntry
 	EValorTeam VictimTeam = EValorTeam::None;
 };
 
+// 점수판에 보일 나가 있는 사람(7-7). 서버의 재접속 보관 기록(AValorMatchGameMode::DisconnectedPlayers)을 줄여 복제한다.
+USTRUCT()
+struct FValorDisconnectedPlayerView
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString PlayerName;
+
+	UPROPERTY()
+	EValorTeam Team = EValorTeam::None;
+
+	UPROPERTY()
+	TSubclassOf<class UValorAgentDefinition> AgentClass;
+
+	UPROPERTY()
+	int32 Kills = 0;
+
+	UPROPERTY()
+	int32 Deaths = 0;
+
+	UPROPERTY()
+	int32 Assists = 0;
+
+	UPROPERTY()
+	int32 CombatScore = 0;
+
+	UPROPERTY()
+	int32 Credits = 0;
+
+	UPROPERTY()
+	int32 UltimatePoints = 0;
+
+	// 요원 정의가 앞 선언뿐이라 비교는 .cpp에 둔다.
+	bool operator==(const FValorDisconnectedPlayerView& Other) const;
+};
+
 // 상점의 실드 상품(클래스 기본값으로 정하므로 모든 머신에 같다).
 USTRUCT()
 struct FValorShieldOffer
@@ -127,6 +164,10 @@ public:
 	// 항복 투표(7-3)로 경기를 내준 팀(없으면 None). 결과 화면이 "SURRENDERED"를 보인다.
 	EValorTeam GetSurrenderedTeam() const { return SurrenderedTeam; }
 	void SetSurrenderedTeam(EValorTeam Team);
+
+	// 경기 중에 나가 자리가 남아 있는 사람(7-7). 점수판이 DISCONNECTED 줄로 보인다.
+	const TArray<FValorDisconnectedPlayerView>& GetDisconnectedPlayers() const { return DisconnectedPlayers; }
+	void SetDisconnectedPlayers(const TArray<FValorDisconnectedPlayerView>& Players);
 
 	// 이번 단계 남은 시간(초). 시간 제한이 없으면 -1.
 	float GetPhaseTimeRemaining() const;
@@ -216,6 +257,9 @@ protected:
 
 	UPROPERTY(Replicated)
 	EValorTeam SurrenderedTeam = EValorTeam::None;
+
+	UPROPERTY(Replicated)
+	TArray<FValorDisconnectedPlayerView> DisconnectedPlayers;
 
 private:
 	void BuildShopCatalog();

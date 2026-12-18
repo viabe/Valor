@@ -369,6 +369,13 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		ValorController->SetSettingsOpen(false);
 		return true;
 	}
+	if (Target == TEXT("SwitchTeam"))
+	{
+		// 대기실 팀 바꾸기(7-7): 결과는 창을 닫으면 채팅 창에 보인다.
+		ValorController->SwitchTeam();
+		ValorController->SetSettingsOpen(false);
+		return true;
+	}
 	if (Target == TEXT("Surrender"))
 	{
 		// 항복 투표(7-3): 우리 팀 투표가 없으면 시작, 있으면 찬성. 결과·이유는 창을 닫으면 왼쪽에 보인다.
@@ -576,11 +583,18 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 		}
 		DrawTopButton(bConfirming ? TEXT("CONFIRM LEAVE") : TEXT("LEAVE MATCH"), false, TEXT("Set_Leave"));
 
-		// 경기 모드(라운드제)에서만 항복 투표(7-3).
+		// 경기 모드(라운드제)에서만: 대기실(0라운드 대기)이면 팀 바꾸기(7-7), 경기 중이면 항복 투표(7-3).
 		const AValorGameState* ValorGameState = GetWorld() ? GetWorld()->GetGameState<AValorGameState>() : nullptr;
 		if (ValorGameState && ValorGameState->UsesRounds())
 		{
-			DrawTopButton(TEXT("SURRENDER"), false, TEXT("Set_Surrender"));
+			if (ValorGameState->GetRoundPhase() == EValorRoundPhase::WaitingToStart && ValorGameState->GetRoundNumber() == 0)
+			{
+				DrawTopButton(TEXT("SWITCH TEAM"), false, TEXT("Set_SwitchTeam"));
+			}
+			else
+			{
+				DrawTopButton(TEXT("SURRENDER"), false, TEXT("Set_Surrender"));
+			}
 		}
 	}
 

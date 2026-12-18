@@ -226,6 +226,30 @@ namespace ValorSurrenderRules
 	VALOR_API bool IsChatCommand(const FString& Text);
 }
 
+// 대기실 팀 바꾸기(7-7)를 할 수 없는 이유(None이면 바꿀 수 있다).
+enum class EValorTeamSwitchBlock : uint8
+{
+	None,
+	// 대기실(경기 전 접속 대기)이 아니다.
+	NotInLobby,
+	// 팀이 없다(관전자 등).
+	NoTeam,
+	// 옮겨 갈 팀이 꽉 찼다.
+	TeamFull
+};
+
+// 대기실 팀 바꾸기(7-7). 방장이 없으므로 각자 상대 팀으로 옮긴다. 경기 시작 전(0라운드 대기)에만, 한 팀은 5명까지.
+// 인원이 한쪽으로 쏠려도 막지 않는다(발로란트 사용자 설정 게임과 같다. 빈 팀은 전멸로 지지 않는다).
+namespace ValorLobbyRules
+{
+	constexpr int32 MaxTeamSize = 5;
+
+	VALOR_API EValorTeamSwitchBlock CanSwitchTeam(EValorRoundPhase Phase, int32 RoundNumber, EValorTeam CurrentTeam, int32 TargetTeamCount, int32 TeamSizeLimit = MaxTeamSize);
+
+	// 결과 문구(바꿨으면 "YOU JOINED TEAM B", 아니면 이유).
+	VALOR_API FString GetSwitchMessage(EValorTeamSwitchBlock Block, EValorTeam NewTeam);
+}
+
 // 스파이크 설치·해체 진행 계산(서버 스파이크와 테스트가 같이 쓴다). 값은 발로란트 기준: 설치 4초, 해체 7초(절반 3.5초 지점 저장).
 namespace ValorSpikeRules
 {

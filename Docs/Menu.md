@@ -42,6 +42,9 @@
 | 그 외 | `?BuyTime=` `?RoundTime=` `?SelectTime=` 등 기존 경기 옵션 |
 
 - 대기실 화면: 위 가운데 `WAITING FOR PLAYERS` 아래 `LOBBY | 1 / 2 PLAYERS | WAITING FOR PLAYERS TO JOIN`. 다 모이면 시간이 카운트다운이 되고 `MATCH STARTS SOON`.
+- 팀 바꾸기(7-7): 대기실에서 설정 창(F10/Esc) 위의 `SWITCH TEAM`(콘솔 `ValorSwitchTeam`)으로 상대 팀으로 옮긴다. 새 팀 스폰에 다시 서고, 결과는 채팅 창에 `YOU JOINED TEAM B`.
+  - 경기 전 대기실(0라운드 대기)에서만. 요원 선택부터는 `YOU CAN ONLY SWITCH TEAMS IN THE LOBBY`.
+  - 한 팀 5명까지(`TEAM B IS FULL`). 한쪽으로 쏠려도 막지 않는다(빈 팀은 전멸로 지지 않으므로 혼자 연습할 수 있다). 경기가 끝나 대기실로 돌아와도 팀은 그대로다.
 - 방장이 없으므로 시작은 서버 규칙이다. 개발 중에 바로 시작하려면 콘솔 `ValorSkipPhase`(개발 빌드).
 - 대기실 옵션 없이 띄우면(PIE 포함) 예전처럼 첫 사람이 들어오고 3초 뒤 시작한다.
 - 경기가 끝나면(7-1) 결과 화면(`VICTORY`/`DEFEAT`, 점수판, `BACK TO LOBBY IN 0:15`) 뒤 대기실로 돌아온다.
@@ -89,7 +92,8 @@
   - Steam 같은 서브시스템을 쓰면 계정 ID가 된다.
 - 구조: `AValorMatchGameMode`가 나가는 사람의 `PlayerState` 복사본(엔진 `AGameMode`의 비활성 PlayerState와 같은 방법: 복제하지 않고 점수판 목록 밖)을 `DisconnectedPlayers`에 둔다.
   엔진은 캐릭터를 치운 뒤에 `Logout`을 부르므로 장비는 그 직전(`AValorPlayerController::PawnLeavingGame`)에 적어 둔다.
-- 아직 없음: 점수판에 나가 있는 사람 표시(`DISCONNECTED`), 나간 사람 캐릭터를 잠시 남겨 두기(발로란트처럼 서 있다가 죽을 수 있게).
+- 점수판(7-7): 나가 있는 사람은 그 팀 줄 아래에 흐리게, 이름 뒤에 `DISCONNECTED`(요원·궁극기·처치 기록, 크레딧은 아군만). 서버가 보관 기록을 줄인 목록(`AValorGameState::GetDisconnectedPlayers`)을 복제한다. 돌아오면 원래 줄로 돌아간다.
+- 아직 없음: 나간 사람 캐릭터를 잠시 남겨 두기(발로란트처럼 서 있다가 죽을 수 있게, 8-1).
 
 ## 4. 다른 컴퓨터와 하기
 
@@ -134,4 +138,4 @@
 ## 7. 나중에
 
 - 디자인: 메뉴·대기실을 UMG로(지금은 캔버스, 영어 기본 폰트).
-- 서버 목록(같은 망 찾기), 초대·친구, NAT 통과(Steam 등 온라인 서브시스템), 대기실 팀 바꾸기, 맵 고르기.
+- 서버 목록(같은 망 찾기), 초대·친구, NAT 통과(Steam 등 온라인 서브시스템), 맵 고르기.

@@ -254,6 +254,13 @@ public:
 	UFUNCTION(Exec)
 	void ValorSurrenderNo();
 
+	// === 대기실 팀 바꾸기(7-7) ===
+	// 상대 팀으로 옮긴다(대기실에서만, 서버가 판정). 설정 창 SWITCH TEAM 버튼, 콘솔 ValorSwitchTeam. 결과는 채팅 창 안내.
+	void SwitchTeam();
+
+	UFUNCTION(Exec)
+	void ValorSwitchTeam();
+
 	// === 서버 연결 상태(클라) ===
 	// 서버에서 마지막으로 패킷을 받은 뒤 지난 실제 시간(초). 서버에 붙은 클라가 아니면 0.
 	// 서버 프로세스가 갑자기 죽으면 접속을 닫는 신호가 오지 않아 엔진은 시간 초과까지 아무것도 알리지 않는다. HUD가 이 값으로 경고를 띄운다.
@@ -501,6 +508,10 @@ private:
 	// 항복 투표(7-3): 서버에 보내는 표, 클라가 받은 상태.
 	UFUNCTION(Server, Reliable)
 	void ServerSurrenderVote(bool bYes);
+
+	// 대기실 팀 바꾸기(7-7).
+	UFUNCTION(Server, Reliable)
+	void ServerSwitchTeam();
 
 	FValorSurrenderVoteView SurrenderVoteView;
 	double SurrenderVoteReceivedTime = -1.0;
