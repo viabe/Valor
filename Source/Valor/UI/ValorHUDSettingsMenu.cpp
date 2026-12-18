@@ -54,6 +54,8 @@ namespace ValorSettingsMenu
 		float LimitMin = 0.0f;
 		float LimitMax = 1.0f;
 		int32 Decimals = 2;
+		// 0~1 값을 "75%"로 보인다(소리, 9-1).
+		bool bPercent = false;
 		FFloatRef FloatRef = nullptr;
 
 		FBoolRef BoolRef = nullptr;
@@ -96,6 +98,14 @@ namespace ValorSettingsMenu
 	FItem MakeFloat(const TCHAR* Id, const TCHAR* Label, float Min, float Max, float Step, int32 Decimals, FFloatRef Ref)
 	{
 		return MakeFloat(Id, Label, Min, Max, Step, Step, Decimals, Ref, Min, Max);
+	}
+
+	// 소리 볼륨(9-1): 0~1, 1% 단위, 75%로 보인다.
+	FItem MakeVolume(const TCHAR* Id, const TCHAR* Label, FFloatRef Ref)
+	{
+		FItem Item = MakeFloat(Id, Label, 0.0f, 1.0f, 0.01f, 2, Ref);
+		Item.bPercent = true;
+		return Item;
 	}
 
 	FItem MakeBool(const TCHAR* Id, const TCHAR* Label, FBoolRef Ref, const TCHAR* TrueLabel = TEXT("ON"), const TCHAR* FalseLabel = TEXT("OFF"))
@@ -143,8 +153,8 @@ namespace ValorSettingsMenu
 		return Item;
 	}
 
-	// 0 조작, 1 조준선, 2 키, 3 플레이어(음소거, 7-6. 항목 표 없이 지금 있는 사람 목록을 그린다), 4 화면(8-5).
-	constexpr int32 NumTabs = 5;
+	// 0 조작, 1 조준선, 2 키, 3 플레이어(음소거, 7-6. 항목 표 없이 지금 있는 사람 목록을 그린다), 4 화면(8-5), 5 소리(9-1).
+	constexpr int32 NumTabs = 6;
 
 	using FColumns = TArray<TArray<FItem>>;
 
@@ -269,9 +279,23 @@ namespace ValorSettingsMenu
 				MakeBool(TEXT("VSync"), TEXT("VSYNC"), [](UValorUserSettings& S) -> bool& { return S.EditGraphics().bVSync; }),
 			}};
 
+		// 5: 소리. 바꾸면 바로 적용하고 저장한다(UValorUserSettings::Save → ValorAudioRules::Apply).
+		static const FColumns Audio = {
+			{
+				MakeHeader(TEXT("VOLUME")),
+				MakeVolume(TEXT("MasterVolume"), TEXT("MASTER"), [](UValorUserSettings& S) -> float& { return S.EditAudio().MasterVolume; }),
+				MakeVolume(TEXT("SfxVolume"), TEXT("SOUND EFFECTS"), [](UValorUserSettings& S) -> float& { return S.EditAudio().SfxVolume; }),
+				MakeVolume(TEXT("VoiceVolume"), TEXT("VOICE"), [](UValorUserSettings& S) -> float& { return S.EditAudio().VoiceVolume; }),
+			},
+			{
+				MakeHeader(TEXT("OTHER")),
+				MakeBool(TEXT("MuteUnfocused"), TEXT("MUTE WHEN UNFOCUSED"), [](UValorUserSettings& S) -> bool& { return S.EditAudio().bMuteWhenUnfocused; }),
+			}};
+
 		switch (Tab)
 		{
 		case 1: return Crosshair;
+		case 5: return Audio;
 		case 2: return Keys;
 		case 4: return Video;
 		case 3: { static const FColumns NoItems; return NoItems; }
@@ -481,6 +505,10 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		{
 			Settings.ResetGraphics();
 		}
+		else if (ValorController->SettingsTab == 5)
+		{
+			Settings.ResetAudio();
+		}
 		else
 		{
 			Settings.ResetControls();
@@ -652,9 +680,10 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	const float Margin = 26.0f * S;
 	DrawCenteredText(TEXT("SETTINGS"), FLinearColor::White, PanelX + Margin, PanelY + (12.0f * S), 40.0f * S, MediumFont, 0.0f);
 	const float TabY = PanelY + (60.0f * S);
-	const float TabWidth = 115.0f * S;
+	// 탭 6개 + 오른쪽 위 버튼 4개(게임 중)가 한 줄에 들어가는 폭.
+	const float TabWidth = 96.0f * S;
 	const float TabHeight = 36.0f * S;
-	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS"), TEXT("PLAYERS"), TEXT("VIDEO")};
+	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS"), TEXT("PLAYERS"), TEXT("VIDEO"), TEXT("AUDIO")};
 	for (int32 TabIndex = 0; TabIndex < NumTabs; ++TabIndex)
 	{
 		DrawButton(PanelX + Margin + (TabIndex * (TabWidth + (10.0f * S))), TabY, TabWidth, TabHeight, TabNames[TabIndex], TabIndex == Tab, FName(*FString::Printf(TEXT("Set_Tab_%d"), TabIndex)));
@@ -770,7 +799,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 				AddHitBox(FVector2D(BarX, ControlY), FVector2D(BarWidth, ControlHeight), HitBoxName(Item, TEXT("Bar")), true);
 				SettingsSliderSpans.Add(Item.Id, FVector2D(BarX, BarWidth));
 
-				DrawCenteredText(FormatValue(Value, Item.Decimals), FLinearColor::White, ControlRight, Y, Row, SmallFont, 1.0f);
+				DrawCenteredText(Item.bPercent ? ValorAudioRules::FormatPercent(Value) : FormatValue(Value, Item.Decimals), FLinearColor::White, ControlRight, Y, Row, SmallFont, 1.0f);
 			}
 			else if (Item.Type == EItemType::Bool && Item.BoolRef)
 			{
@@ -882,6 +911,13 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	if (Tab == 4)
 	{
 		DrawShadowedText(TEXT("CHANGES APPLY RIGHT AWAY.  RESOLUTION APPLIES TO FULLSCREEN / WINDOWED.  BORDERLESS USES THE DESKTOP SIZE."),
+			HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
+	}
+
+	// 소리 탭(9-1).
+	if (Tab == 5)
+	{
+		DrawShadowedText(TEXT("CHANGES APPLY RIGHT AWAY.  VOICE IS FOR AGENT VOICE LINES (NONE YET).  MUTE WHEN UNFOCUSED: NO SOUND WHILE THE GAME WINDOW IS IN THE BACKGROUND."),
 			HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
 	}
 

@@ -17,6 +17,7 @@ void UValorUserSettings::PostInitProperties()
 	ValorSettingsRules::Sanitize(Controls);
 	ValorSettingsRules::Sanitize(Crosshair);
 	ValorGraphicsRules::Sanitize(Graphics);
+	ValorAudioRules::Sanitize(Audio);
 	AppliedGraphics = Graphics;
 }
 
@@ -25,6 +26,10 @@ void UValorUserSettings::Save()
 	ValorSettingsRules::Sanitize(Controls);
 	ValorSettingsRules::Sanitize(Crosshair);
 	ValorGraphicsRules::Sanitize(Graphics);
+
+	// 소리(9-1): 싸므로 저장할 때마다 적용한다.
+	ValorAudioRules::Sanitize(Audio);
+	ValorAudioRules::Apply(Audio);
 
 	// 화면(8-5): 바뀌었으면 바로 적용하고, 그 뒤로는 켤 때도 적용한다.
 	const bool bWindowChanged = Graphics.WindowMode != AppliedGraphics.WindowMode || Graphics.ResolutionX != AppliedGraphics.ResolutionX
@@ -112,6 +117,11 @@ void UValorUserSettings::ApplySavedGraphics()
 		ValorGraphicsRules::Apply(Graphics, ValorGraphicsRules::ShouldApplySavedWindow(FCommandLine::Get()));
 	}
 	AppliedGraphics = Graphics;
+}
+
+void UValorUserSettings::ApplySavedAudio()
+{
+	ValorAudioRules::Apply(Audio);
 }
 
 FString UValorUserSettings::GetPlayerName()

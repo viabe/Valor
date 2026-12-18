@@ -62,6 +62,9 @@ void AValorPlayerController::BeginPlay()
 		return;
 	}
 
+	// 소리 설정(9-1): 맵마다 오디오 장치가 새로 생길 수 있어(PIE 창 등) 내 컨트롤러가 시작할 때 다시 건다.
+	UValorUserSettings::Get().ApplySavedAudio();
+
 	// FPS 기본 입력 모드는 게임 전용으로 유지한다.
 	FInputModeGameOnly InputMode;
 	SetInputMode(InputMode);
@@ -410,10 +413,7 @@ void AValorPlayerController::ClientNotifyHitConfirmed_Implementation(const FValo
 
 	USoundBase* Sound = HitConfirm.bKilled && KillConfirmSound ? KillConfirmSound.Get()
 		: (HitConfirm.HitZone == EValorHitZone::Head && HeadshotConfirmSound ? HeadshotConfirmSound.Get() : HitConfirmSound.Get());
-	if (Sound)
-	{
-		UGameplayStatics::PlaySound2D(this, Sound);
-	}
+	ValorAudio::Play2D(this, Sound);
 }
 
 void AValorPlayerController::ClientNotifyDamageTaken_Implementation(FVector_NetQuantize SourceLocation, float Damage)

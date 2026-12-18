@@ -5,6 +5,7 @@
 #include "Settings/ValorKeyBindingTypes.h"
 #include "Settings/ValorSettingsTypes.h"
 #include "Settings/ValorGraphicsSettings.h"
+#include "Settings/ValorAudioSettings.h"
 #include "ValorUserSettings.generated.h"
 
 /**
@@ -46,6 +47,13 @@ public:
 	// 켤 때 한 번(세션 서브시스템): 사용자가 바꾼 적이 있으면 적용. 명령줄에 창 크기를 줬으면 창은 그대로.
 	void ApplySavedGraphics();
 
+	// 소리(9-1). 고친 뒤 Save()를 부르면 바뀐 값을 바로 적용한다.
+	const FValorAudioSettings& GetAudio() const { return Audio; }
+	FValorAudioSettings& EditAudio() { return Audio; }
+	void ResetAudio() { Audio = FValorAudioSettings(); }
+	// 켤 때·내 컨트롤러가 시작할 때(새 오디오 장치가 생겼을 수 있다). 데디 서버는 오디오가 없어 아무것도 안 한다.
+	void ApplySavedAudio();
+
 	// 키 바꾸기(7-5). 동작별 지금 키(겹치는 키 없음, 키 없음은 EKeys::Invalid).
 	FKey GetKey(EValorKeyAction Action) const;
 	const TArray<FKey>& GetKeyTable() const;
@@ -80,6 +88,9 @@ private:
 
 	UPROPERTY(config)
 	FValorGraphicsSettings Graphics;
+
+	UPROPERTY(config)
+	FValorAudioSettings Audio;
 
 	// 마지막으로 엔진에 적용한 화면 설정(바뀐 것만 다시 적용한다).
 	FValorGraphicsSettings AppliedGraphics;

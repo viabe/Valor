@@ -13,6 +13,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "ValorCharacter.h"
+#include "Settings/ValorAudioSettings.h"
 #include "Weapons/ValorMeleeWeapon.h"
 #include "Weapons/ValorSpraySimulation.h"
 
@@ -534,7 +535,7 @@ void AValorWeaponBase::PlayFireEffects(const FValorShotEffects& ShotEffects) con
 
 	if (Effects.FireSound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Effects.FireSound, MuzzleLocation);
+		ValorAudio::PlayAtLocation(this, Effects.FireSound, MuzzleLocation);
 	}
 
 #if ENABLE_DRAW_DEBUG

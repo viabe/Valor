@@ -71,6 +71,18 @@
 - 엔진의 `UGameUserSettings`는 저장하지 않고 이 설정 구역(`Graphics=`)에 둔다. 한 번도 바꾸지 않았으면 켤 때 아무것도 적용하지 않는다(엔진 기본 그대로). 바꾼 적이 있으면 켤 때 적용하되, 명령줄에 창 크기·모드(`-ResX`·`-windowed` 등, 확인 도구)를 줬으면 창은 명령줄을 따른다.
 - 데디 서버·`-nullrhi`(그리는 창 없음)는 적용하지 않는다. 규칙은 `Settings/ValorGraphicsSettings.h`.
 
+### 소리 탭(AUDIO, 9-1)
+
+| 항목 | 값 | 기본 |
+|---|---|---|
+| MASTER | 모든 소리. 엔진 오디오 장치의 전체 볼륨(`SetTransientPrimaryVolume`) | 100% |
+| SOUND EFFECTS | 총소리·명중음 등 게임 효과음. `ValorAudio::Play2D/PlayAtLocation`이 볼륨을 곱한다 | 100% |
+| VOICE | 요원 대사·안내 음성(지금은 음성 소리가 없다. 생기면 `EValorSoundCategory::Voice`로 낸다) | 100% |
+| MUTE WHEN UNFOCUSED | 게임 창이 뒤로 가면 소리 끔(`FApp::SetUnfocusedVolumeMultiplier`) | 끔 |
+
+- 바꾸면 바로 적용하고 저장한다(`Audio=`). 켤 때와 내 컨트롤러가 시작할 때(맵·PIE 창마다 오디오 장치가 새로 생길 수 있다) 다시 건다. 데디 서버·`-NoSound`는 오디오 장치가 없어 아무것도 안 한다. 규칙은 `Settings/ValorAudioSettings.h`.
+- 새 게임 소리는 `UGameplayStatics::PlaySound*` 대신 `ValorAudio::`로 낸다(효과음 볼륨이 먹게).
+
 `RESET TAB`은 보고 있는 탭만 기본값으로 되돌린다.
 
 게임 중에는 오른쪽 위에 `LEAVE MATCH`가 있다(두 번 눌러 메뉴로, Menu.md).
@@ -134,6 +146,8 @@
 | `Valor.Settings.CrosshairCode` | 조준선 코드: 기본 `0`, 점 조준선 읽기 → 다시 내보내면 같은 코드, 사용자 색·안쪽 선 값·다른 구역 무시, 범위 자르기·모르는 키, 잘못된 코드(빈 글, 0 아님, 값 없음, 숫자 아님, 색 아님)는 그대로 |
 | `Valor.Settings.Graphics` | 선택지 넘기기(끝에서 멈춤, 목록에 없는 값), 저장값 검사, 명령줄 창 크기 우선, 표시 글 |
 | `Valor.Tools.VideoSettingsFlow` | 데스매치 혼자. VIDEO 탭 클릭(품질 MEDIUM, 120 FPS, VSYNC) → 저장값·엔진 값(확장성, `t.MaxFPS`, `r.VSync`)·저장 파일, 캡처. CROSSHAIR 탭 PASTE CODE(조준선이 바뀜, 캡처) → COPY CODE(같은 코드), 잘못된 코드는 그대로. 콘솔 가져오기·내보내기. VIDEO 탭 RESET TAB → 엔진도 기본. 창 모드·해상도는 누르지 않는다. 끝나면 설정·클립보드를 처음대로 (`Saved/VideoSettingsFlow`) |
+| `Valor.Settings.Audio` | 볼륨 범위 자르기(NaN은 1), 분류별 볼륨, 창이 뒤에 있을 때 곱, 퍼센트 글자 |
+| `Valor.Tools.AudioSettingsFlow` | 데스매치 혼자(소리 켬). AUDIO 탭 클릭(MASTER 95%, SOUND EFFECTS 90%, MUTE WHEN UNFOCUSED ON) → 저장값·저장 파일·`FApp` 곱 0, 캡처(`Saved/AudioSettingsFlow`). RESET TAB → 기본·곱 1. 끝나면 처음대로 |
 | `Valor.Tools.SettingsFlow` | 데스매치 혼자. 예전 경로 속도 측정, 실제 마우스 입력 100카운트로 감도 0.5 = 3.5도(좌우·위·반전), 실제 우클릭으로 HOLD/TOGGLE, 조준 중 2.8도, 실제 F10으로 창 열기(커서·시점 멈춤·사격 막힘), 클릭 영역으로 값 바꾸기, 두 탭과 게임 조준선 캡처(`Saved/SettingsFlow`), 저장 파일 확인, 실제 Esc로 닫기. 끝나면 사용자 설정을 처음대로 되돌린다 |
 
 실행:
@@ -145,4 +159,4 @@ UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=DM" -game
 ## 8. 나중에
 
 - 설정 창과 미리보기는 캔버스로 그렸다(글자는 기본 폰트라 영어). 디자인 단계에서 UMG로 옮긴다. 설정 값 구조(`UValorUserSettings`)는 그대로 쓴다.
-- 소리 설정, 동작당 보조 키, 조준·저격 조준선 따로(코드의 A·S 구역)는 아직 없다. 그래픽은 전체 단계 하나(항목별 품질은 없음).
+- 동작당 보조 키, 조준·저격 조준선 따로(코드의 A·S 구역)는 아직 없다. 그래픽은 전체 단계 하나(항목별 품질은 없음).
