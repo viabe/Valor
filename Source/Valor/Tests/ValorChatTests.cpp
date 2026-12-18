@@ -55,6 +55,17 @@ bool FValorChatRulesTest::RunTest(const FString& Parameters)
 	Message.bSenderDead = true;
 	TestEqual(TEXT("죽은 사람 모두 앞머리"), FormatPrefix(Message), FString(TEXT("*DEAD* (ALL) NetA: ")));
 
+	// 핑 종류(7-6): 적 발견은 서버가 맞는 적일 때만, 아니면 위치. 위험은 그대로.
+	TestEqual(TEXT("적 발견 맞음"), ResolvePingType(EValorPingType::Enemy, true), EValorPingType::Enemy);
+	TestEqual(TEXT("적 발견 틀림 → 위치"), ResolvePingType(EValorPingType::Enemy, false), EValorPingType::Location);
+	TestEqual(TEXT("위험 그대로"), ResolvePingType(EValorPingType::Danger, false), EValorPingType::Danger);
+	TestEqual(TEXT("위치 그대로"), ResolvePingType(EValorPingType::Location, true), EValorPingType::Location);
+	TestTrue(TEXT("다른 팀은 적"), IsEnemyTeam(EValorTeam::TeamA, EValorTeam::TeamB));
+	TestFalse(TEXT("같은 팀은 적 아님"), IsEnemyTeam(EValorTeam::TeamA, EValorTeam::TeamA));
+	TestTrue(TEXT("팀 없으면(데스매치) 모두 적"), IsEnemyTeam(EValorTeam::None, EValorTeam::None));
+	TestEqual(TEXT("적 발견 표시"), FString(GetPingLabel(EValorPingType::Enemy)), FString(TEXT("ENEMY SPOTTED")));
+	TestTrue(TEXT("위치 핑은 무전 줄 없음"), FString(GetPingRadioText(EValorPingType::Location)).IsEmpty());
+
 	// 보내기 제한: 5초에 5개. 6번째는 막히고, 첫 글 5초 뒤에 다시 하나.
 	FRateLimiter Limiter;
 	for (int32 Index = 0; Index < MaxMessagesPerWindow; ++Index)

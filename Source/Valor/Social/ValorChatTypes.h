@@ -17,6 +17,15 @@ enum class EValorChatChannel : uint8
 	Team
 };
 
+// 핑 종류(7-6). 핑 키를 누르면 위치, 화면 가운데 가까이 보이는 적이 있으면 적 발견, 0.35초 안에 두 번 누르면 위험.
+UENUM()
+enum class EValorPingType : uint8
+{
+	Location,
+	Enemy,
+	Danger
+};
+
 // 채팅 한 줄(서버가 거른 뒤 받을 사람마다 보낸다).
 USTRUCT()
 struct FValorChatMessage
@@ -56,6 +65,20 @@ namespace ValorChatRules
 	inline constexpr float PingServerSlack = 500.0f;
 	// 핑 표시 시간(초). 한 사람의 핑은 하나만(새 핑이 앞 핑을 바꾼다).
 	inline constexpr float PingLifetimeSeconds = 4.0f;
+
+	// 핑 종류(7-6): 두 번 누름 간격(초), 적 발견으로 볼 조준 원뿔(도, 화면 가운데에서).
+	inline constexpr double DangerDoubleTapSeconds = 0.35;
+	inline constexpr float EnemyPingConeDegrees = 4.0f;
+
+	// 핑 표시 글자(위치는 없음)와 팀 채팅에 남는 무전 한 줄(위치는 남기지 않는다).
+	const TCHAR* GetPingLabel(EValorPingType Type);
+	const TCHAR* GetPingRadioText(EValorPingType Type);
+
+	// 서버가 정하는 최종 종류: 적 발견을 요청했어도 적이 맞지 않으면(안 보임·아군·죽음) 위치 핑.
+	EValorPingType ResolvePingType(EValorPingType Requested, bool bValidEnemyTarget);
+
+	// 적인가: 둘 다 팀이 있으면 다른 팀, 보낸 사람 팀이 없으면(데스매치) 나 아닌 모두.
+	bool IsEnemyTeam(EValorTeam SenderTeam, EValorTeam TargetTeam);
 
 	// 화면에 남는 시간(초, 채팅 창을 닫은 동안). 열면 지난 줄도 보인다. 기억하는 줄 수.
 	inline constexpr float MessageVisibleSeconds = 10.0f;

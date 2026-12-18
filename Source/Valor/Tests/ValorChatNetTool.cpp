@@ -124,11 +124,14 @@ namespace ValorChatNetTool
 					ChatsA = A->GetServerAcceptedChatCount();
 					PingsA = A->GetServerAcceptedPingCount();
 					ChatsB = B->GetServerAcceptedChatCount();
+					EnemyRequestsA = A->GetServerEnemyPingRequestCount();
+					EnemyAcceptedA = A->GetServerEnemyPingAcceptedCount();
 					return false;
 				}
-				Test->AddInfo(FString::Printf(TEXT("CHATNET Server accepted: A chats=%d pings=%d, B chats=%d"), ChatsA, PingsA, ChatsB));
+				Test->AddInfo(FString::Printf(TEXT("CHATNET Server accepted: A chats=%d pings=%d enemyPings=%d/%d, B chats=%d"), ChatsA, PingsA, EnemyAcceptedA, EnemyRequestsA, ChatsB));
 				Expect(ChatsA == 4, TEXT("A의 채팅 4개(hello team, secret plan, gl hf, 긴 글)"));
-				Expect(PingsA == 2, TEXT("A의 핑 2개"));
+				Expect(PingsA == 6, TEXT("A의 핑 6개(위치, 위치+위험, 아군을 적이라 한 것, 적 발견, 위치)"));
+				Expect(EnemyRequestsA == 2 && EnemyAcceptedA == 1, TEXT("적 발견 요청 2개 중 1개만 인정(아군은 위치로)"));
 				Expect(ChatsB == 6, TEXT("B의 채팅 6개(ready + 8개 중 제한 안 5개)"));
 				Step = 3;
 				return false;
@@ -196,8 +199,57 @@ namespace ValorChatNetTool
 					return false;
 				}
 				Test->AddInfo(FString::Printf(TEXT("CHATNET A own ping at %s"), *Controller->GetPings().Last().Location.ToString()));
+				Test->TestEqual(TEXT("CHATNET A 바닥 핑 = 위치"), FindPing(*Controller, NameA())->Type, EValorPingType::Location);
+				Step = 30;
+				WaitUntil = Now + 0.5;
+				return false;
+
+			case 30:
+				// 7-6 위험: 핑 키를 빨리 두 번(두 번째가 위험).
+				Press(*Controller, EKeys::Z);
+				Press(*Controller, EKeys::Z);
+				Step = 31;
+				return false;
+
+			case 31:
+			{
+				const AValorPlayerController::FPingMarker* Ping = FindPing(*Controller, NameA());
+				if (!Ping || Ping->Type != EValorPingType::Danger)
+				{
+					return false;
+				}
+				DangerTime = Ping->LocalTime;
+				Test->AddInfo(TEXT("CHATNET A danger ping"));
+				// 보내기 제한(3초에 3개)이 풀린 뒤에.
+				Step = 32;
+				WaitUntil = Now + 3.2;
+				return false;
+			}
+
+			case 32:
+			{
+				// 7-6 서버 검사: 아군(B)을 적 발견이라고 보내면 서버가 위치 핑으로 바꾼다.
+				const AValorCharacter* B = FindCharacter(World, NameB());
+				if (!B)
+				{
+					return false;
+				}
+				Controller->ServerPing(B->GetActorLocation(), EValorPingType::Enemy, const_cast<AValorCharacter*>(B));
+				Step = 33;
+				return false;
+			}
+
+			case 33:
+			{
+				const AValorPlayerController::FPingMarker* Ping = FindPing(*Controller, NameA());
+				if (!Ping || Ping->LocalTime <= DangerTime)
+				{
+					return false;
+				}
+				Test->TestEqual(TEXT("CHATNET A 아군을 적 발견으로 → 위치 핑"), Ping->Type, EValorPingType::Location);
 				Step = 4;
 				return false;
+			}
 
 			case 4:
 				// 2) B가 상대 팀이 되면.
@@ -236,6 +288,59 @@ namespace ValorChatNetTool
 			case 6:
 				Press(*Controller, EKeys::Enter);
 				Controller->ServerSendChat(FString(TEXT("bad\x01\n")) + FString::ChrN(300, TEXT('z')), EValorChatChannel::All);
+				Step = 60;
+				return false;
+
+			case 60:
+			{
+				// 7-6 적 발견: 상대가 된 B를 보고 Z.
+				const AValorCharacter* B = FindCharacter(World, NameB());
+				if (!B)
+				{
+					return false;
+				}
+				FVector ViewLocation;
+				FRotator ViewRotation;
+				Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+				Controller->SetControlRotation((B->GetActorLocation() - ViewLocation).Rotation());
+				Step = 61;
+				WaitUntil = Now + 0.3;
+				return false;
+			}
+
+			case 61:
+				EnemyPingSendTime = Controller->GetChatTime();
+				Press(*Controller, EKeys::Z);
+				Step = 62;
+				return false;
+
+			case 62:
+			{
+				const AValorPlayerController::FPingMarker* Ping = FindPing(*Controller, NameA());
+				if (!Ping || Ping->LocalTime < EnemyPingSendTime)
+				{
+					return false;
+				}
+				const AValorCharacter* B = FindCharacter(World, NameB());
+				const float Distance = B ? FVector::Dist(Ping->Location, B->GetActorLocation()) : -1.0f;
+				Test->AddInfo(FString::Printf(TEXT("CHATNET A enemy ping type=%d distToB=%.0f"), static_cast<int32>(Ping->Type), Distance));
+				Test->TestEqual(TEXT("CHATNET A 보이는 상대 = 적 발견"), Ping->Type, EValorPingType::Enemy);
+				Test->TestTrue(TEXT("CHATNET A 적 발견 핑은 적 위치"), Distance >= 0.0f && Distance < 50.0f);
+				Test->TestTrue(TEXT("CHATNET A 적 발견 무전 줄"), CountMessages(*Controller, NameA(), TEXT("Enemy spotted")) == 1);
+				Step = 63;
+				WaitUntil = Now + 0.3;
+				return false;
+			}
+
+			case 63:
+				FScreenshotRequest::RequestScreenshot(OutputDirectory / TEXT("ClientA_EnemyPing.png"), true, false);
+				Controller->SetControlRotation(FRotator(-35.0f, Controller->GetControlRotation().Yaw + 90.0f, 0.0f));
+				Step = 64;
+				WaitUntil = Now + 0.5;
+				return false;
+
+			case 64:
+				// 상대 팀에게는 가지 않는 위치 핑.
 				Press(*Controller, EKeys::Z);
 				Step = 7;
 				return false;
@@ -281,16 +386,20 @@ namespace ValorChatNetTool
 			switch (Step)
 			{
 			case 0:
-				// 1) 같은 팀: A의 팀 채팅과 핑.
-				if (!HasMessage(*Controller, NameA(), TEXT("hello team"), EValorChatChannel::Team) || !HasPing(*Controller, NameA()))
+			{
+				// 1) 같은 팀: A의 팀 채팅과 핑. 7-6: 위험 핑과 무전 줄.
+				const AValorPlayerController::FPingMarker* Ping = FindPing(*Controller, NameA());
+				if (!HasMessage(*Controller, NameA(), TEXT("hello team"), EValorChatChannel::Team) || !Ping || Ping->Type != EValorPingType::Danger)
 				{
 					return false;
 				}
-				FirstPingTime = FindPing(*Controller, NameA())->LocalTime;
-				Test->AddInfo(TEXT("CHATNET B got team chat and ping from A"));
+				DangerTime = Ping->LocalTime;
+				Test->TestTrue(TEXT("CHATNET B 위험 무전 줄"), CountMessages(*Controller, NameA(), TEXT("Watch out here")) == 1);
+				Test->AddInfo(TEXT("CHATNET B got team chat and danger ping from A"));
 				Step = 1;
 				WaitUntil = Now + 0.3;
 				return false;
+			}
 
 			case 1:
 				FScreenshotRequest::RequestScreenshot(OutputDirectory / TEXT("ClientB_TeamChatPing.png"), true, false);
@@ -299,10 +408,21 @@ namespace ValorChatNetTool
 				return false;
 
 			case 2:
+			{
+				// 아군인 나를 적 발견이라 한 핑은 서버가 위치 핑으로 바꿔 보낸다.
+				const AValorPlayerController::FPingMarker* Ping = FindPing(*Controller, NameA());
+				if (!Ping || Ping->LocalTime <= DangerTime)
+				{
+					return false;
+				}
+				Test->TestEqual(TEXT("CHATNET B 아군을 적이라 한 핑 = 위치"), Ping->Type, EValorPingType::Location);
+				Test->TestEqual(TEXT("CHATNET B 적 발견 무전 줄 없음"), CountMessages(*Controller, NameA(), TEXT("Enemy spotted")), 0);
+				FirstPingTime = Ping->LocalTime;
 				Controller->ValorSay(TEXT("ready"));
 				ReadyTime = Now;
 				Step = 3;
 				return false;
+			}
 
 			case 3:
 			{
@@ -318,7 +438,7 @@ namespace ValorChatNetTool
 					return false;
 				}
 				// 핑이 올 시간을 준다.
-				if (Now - LongSeenTime < 1.5)
+				if (Now - LongSeenTime < 3.0)
 				{
 					return false;
 				}
@@ -326,10 +446,11 @@ namespace ValorChatNetTool
 				Test->TestEqual(TEXT("CHATNET B 긴 글은 120자"), Long->Text.Len(), ValorChatRules::MaxMessageLength);
 				Test->TestTrue(TEXT("CHATNET B 제어 문자 빠짐"), Long->Text.StartsWith(TEXT("badzzz")));
 				Test->TestFalse(TEXT("CHATNET B 상대 팀 채팅 못 받음"), CountMessages(*Controller, NameA(), TEXT("secret")) > 0);
+				Test->TestEqual(TEXT("CHATNET B 상대의 적 발견 무전 못 받음"), CountMessages(*Controller, NameA(), TEXT("Enemy spotted")), 0);
 				const AValorPlayerController::FPingMarker* Ping = FindPing(*Controller, NameA());
 				Test->TestTrue(TEXT("CHATNET B 상대 핑 못 봄(처음 핑 그대로)"), !Ping || Ping->LocalTime == FirstPingTime);
-				Step = 4;
-				WaitUntil = FMath::Max(Now, ReadyTime + 5.5);
+				// A가 아직 있을 때 음소거를 본다(7-6).
+				Step = 6;
 				return false;
 			}
 
@@ -355,10 +476,38 @@ namespace ValorChatNetTool
 				Test->TestEqual(TEXT("CHATNET B 내 글 5개만 돌아옴"), Bursts, 5);
 				Test->TestEqual(TEXT("CHATNET B 막힌 3개마다 안내"), Notices, 3);
 				// A가 받는 것을 볼 시간을 주고 끝낸다.
-				Step = 6;
+				Step = 9;
 				WaitUntil = Now + 4.0;
 				return false;
 			}
+
+			case 6:
+				// 7-6 음소거: 콘솔로 A를 음소거하고 설정 창 PLAYERS 탭을 캡처.
+				Controller->ValorMute(TEXT("neta"));
+				Test->TestTrue(TEXT("CHATNET B 음소거(대소문자 무시)"), Controller->IsChatMuted(NameA()) && Controller->IsPingMuted(NameA()));
+				Controller->SetSettingsOpen(true);
+				Controller->SettingsTab = 3;
+				Step = 7;
+				WaitUntil = Now + 0.4;
+				return false;
+
+			case 7:
+				FScreenshotRequest::RequestScreenshot(OutputDirectory / TEXT("ClientB_PlayersTab.png"), true, false);
+				Step = 8;
+				WaitUntil = Now + 0.5;
+				return false;
+
+			case 8:
+				Controller->SetSettingsOpen(false);
+				Controller->ValorMute(NameA());
+				Test->TestFalse(TEXT("CHATNET B 다시 누르면 풀림"), Controller->IsChatMuted(NameA()) || Controller->IsPingMuted(NameA()));
+				Controller->ValorMute(NameA());
+				Controller->ValorUnmuteAll();
+				Test->TestFalse(TEXT("CHATNET B 모두 풀기"), Controller->IsChatMuted(NameA()) || Controller->IsPingMuted(NameA()));
+				// 3) 보내기 제한으로.
+				Step = 4;
+				WaitUntil = FMath::Max(Now, ReadyTime + 5.5);
+				return false;
 
 			default:
 				return true;
@@ -453,6 +602,10 @@ namespace ValorChatNetTool
 		int32 ChatsA = 0;
 		int32 PingsA = 0;
 		int32 ChatsB = 0;
+		int32 EnemyRequestsA = 0;
+		int32 EnemyAcceptedA = 0;
+		double DangerTime = -1.0;
+		double EnemyPingSendTime = -1.0;
 	};
 }
 

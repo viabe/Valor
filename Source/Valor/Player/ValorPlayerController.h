@@ -156,6 +156,8 @@ public:
 		double LocalTime = 0.0;
 		// 서버 안내(보내기 제한 등). 보낸 사람 없이 한 줄.
 		bool bNotice = false;
+		// 핑이 남긴 무전 줄(7-6, "Enemy spotted"). 핑을 음소거하면 같이 숨는다.
+		bool bPing = false;
 	};
 
 	struct FPingMarker
@@ -163,6 +165,7 @@ public:
 		FVector Location = FVector::ZeroVector;
 		FString SenderName;
 		double LocalTime = 0.0;
+		EValorPingType Type = EValorPingType::Location;
 	};
 
 	void OpenChat(EValorChatChannel Channel);
@@ -176,19 +179,21 @@ public:
 	double GetChatTime() const { return GetLocalTime(); }
 
 	// 화면 가운데가 닿은 곳에 핑을 보낸다. 닿은 곳이 없으면(하늘·너무 멂) false.
+	// 종류(7-6): 가운데 가까이 보이는 적이 있으면 적 발견(적 위치), 0.35초 안에 두 번 누르면 위험.
 	bool RequestPing();
 
 	UFUNCTION(Server, Reliable)
 	void ServerSendChat(const FString& Text, EValorChatChannel Channel);
 
+	// 적 발견이면 Target = 그 적. 서버가 보이는 산 적인지 다시 보고, 아니면 위치 핑으로 바꾼다.
 	UFUNCTION(Server, Reliable)
-	void ServerPing(FVector_NetQuantize Location);
+	void ServerPing(FVector_NetQuantize Location, EValorPingType Type, AActor* Target);
 
 	UFUNCTION(Client, Reliable)
 	void ClientReceiveChat(const FValorChatMessage& Message);
 
 	UFUNCTION(Client, Reliable)
-	void ClientReceivePing(FVector_NetQuantize Location, const FString& SenderName);
+	void ClientReceivePing(FVector_NetQuantize Location, const FString& SenderName, EValorPingType Type);
 
 	UFUNCTION(Client, Reliable)
 	void ClientChatNotice(const FString& Text);
@@ -200,9 +205,28 @@ public:
 	UFUNCTION(Exec)
 	void ValorTeamSay(const FString& Text);
 
+	// === 음소거(7-6, ValorPlayerControllerSocial.cpp) ===
+	// 이 화면에서만 그 사람의 채팅·핑을 숨긴다(서버는 그대로 보낸다. HUD가 그릴 때 거른다 → 풀면 지난 줄도 다시 보인다).
+	// 이름 기준(서버가 이름이 겹치지 않게 한다). 컨트롤러와 함께 사라지므로 서버를 나가면 풀린다.
+	// 설정 창 PLAYERS 탭, 콘솔 ValorMute <이름>(채팅·핑 둘 다 켜기/끄기), ValorUnmuteAll.
+	bool IsChatMuted(const FString& PlayerName) const { return MutedChatNames.Contains(PlayerName); }
+	bool IsPingMuted(const FString& PlayerName) const { return MutedPingNames.Contains(PlayerName); }
+	void SetChatMuted(const FString& PlayerName, bool bMuted);
+	void SetPingMuted(const FString& PlayerName, bool bMuted);
+	void ClearMutes();
+
+	UFUNCTION(Exec)
+	void ValorMute(const FString& PlayerName);
+
+	UFUNCTION(Exec)
+	void ValorUnmuteAll();
+
 	// 서버가 받아들여 보낸 채팅·핑 수(서버에서만 센다. 도구 확인용).
 	int32 GetServerAcceptedChatCount() const { return ServerAcceptedChats; }
 	int32 GetServerAcceptedPingCount() const { return ServerAcceptedPings; }
+	// 적 발견 요청 수와 그중 서버가 적 발견으로 인정한 수(7-6).
+	int32 GetServerEnemyPingRequestCount() const { return ServerEnemyPingRequests; }
+	int32 GetServerEnemyPingAcceptedCount() const { return ServerEnemyPingsAccepted; }
 
 	// 설정 창의 "나가기"는 두 번 눌러야 한다(실수 방지). 첫 클릭부터 이 시각까지 다시 누르면 나간다(로컬 시각).
 	double LeaveConfirmUntil = -1.0;
@@ -496,8 +520,17 @@ private:
 	ValorChatRules::FRateLimiter PingLimiter;
 	int32 ServerAcceptedChats = 0;
 	int32 ServerAcceptedPings = 0;
+	int32 ServerEnemyPingRequests = 0;
+	int32 ServerEnemyPingsAccepted = 0;
 	void HandleChatKey(const FInputKeyParams& Params);
 	void AddChatLogEntry(const FChatLogEntry& Entry);
+
+	// 위험 핑(두 번 누름)을 가르는 마지막 핑 키 시각(로컬).
+	double LastPingPressTime = -10.0;
+
+	// 음소거한 이름(로컬).
+	TSet<FString> MutedChatNames;
+	TSet<FString> MutedPingNames;
 
 	// ValorTagMe(서버): 반복 타이머와 세기. 클라: 켰는지(HUD 표시).
 	FTimerHandle DebugTagTimerHandle;

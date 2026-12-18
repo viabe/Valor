@@ -1012,6 +1012,11 @@ void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
 			{
 				Name += FString::Printf(TEXT("  (%s)"), *Agent->DisplayName.ToString());
 			}
+			// 음소거(7-6): 이 화면에서 채팅이나 핑을 숨긴 사람.
+			if (const AValorPlayerController* Muter = Cast<AValorPlayerController>(PlayerOwner); Muter && (Muter->IsChatMuted(Row->GetPlayerName()) || Muter->IsPingMuted(Row->GetPlayerName())))
+			{
+				Name += TEXT("  (MUTED)");
+			}
 			const float TextY = Y + (4.0f * UIScale);
 			DrawShadowedText(Name, TextColor, NameX, TextY, SmallFont, UIScale, 0.0f);
 

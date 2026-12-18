@@ -15,6 +15,8 @@
 #include "Settings/ValorUserSettings.h"
 #include "Session/ValorSessionSubsystem.h"
 #include "ValorGameState.h"
+#include "GameFramework/GameStateBase.h"
+#include "Player/ValorPlayerState.h"
 
 namespace ValorSettingsMenu
 {
@@ -115,7 +117,8 @@ namespace ValorSettingsMenu
 		return Item;
 	}
 
-	constexpr int32 NumTabs = 3;
+	// 0 조작, 1 조준선, 2 키, 3 플레이어(음소거, 7-6. 항목 표 없이 지금 있는 사람 목록을 그린다).
+	constexpr int32 NumTabs = 4;
 
 	using FColumns = TArray<TArray<FItem>>;
 
@@ -214,6 +217,7 @@ namespace ValorSettingsMenu
 		{
 		case 1: return Crosshair;
 		case 2: return Keys;
+		case 3: { static const FColumns NoItems; return NoItems; }
 		default: return Controls;
 		}
 	}
@@ -265,6 +269,36 @@ namespace ValorSettingsMenu
 	const FLinearColor AccentColor(0.95f, 0.9f, 0.6f, 1.0f);
 	const FLinearColor LabelColor(0.85f, 0.85f, 0.85f, 1.0f);
 	const FLinearColor HintColor(0.6f, 0.6f, 0.6f, 1.0f);
+
+	// 플레이어 탭 목록: 나와 봇을 빼고, 우리 팀 → 상대 팀 → 팀 없음, 이름 순.
+	TArray<const AValorPlayerState*> GetOtherPlayers(const UWorld* World, const APlayerState* Self)
+	{
+		TArray<const AValorPlayerState*> Players;
+		const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+		const AValorPlayerState* SelfState = Cast<AValorPlayerState>(Self);
+		const EValorTeam SelfTeam = SelfState ? SelfState->GetTeam() : EValorTeam::None;
+		if (!GameState)
+		{
+			return Players;
+		}
+		for (const APlayerState* Player : GameState->PlayerArray)
+		{
+			const AValorPlayerState* ValorPlayer = Cast<AValorPlayerState>(Player);
+			if (ValorPlayer && Player != Self && !Player->IsABot())
+			{
+				Players.Add(ValorPlayer);
+			}
+		}
+		auto Order = [SelfTeam](const AValorPlayerState& Player)
+		{
+			return Player.GetTeam() == EValorTeam::None ? 2 : (Player.GetTeam() == SelfTeam ? 0 : 1);
+		};
+		Players.Sort([&Order](const AValorPlayerState& A, const AValorPlayerState& B)
+		{
+			return Order(A) != Order(B) ? Order(A) < Order(B) : A.GetPlayerName() < B.GetPlayerName();
+		});
+		return Players;
+	}
 }
 
 bool AValorHUD::IsSettingsMenuOpen() const
@@ -306,6 +340,28 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		ValorController->SettingsTab = FMath::Clamp(FCString::Atoi(*Action), 0, NumTabs - 1);
 		ValorController->CancelKeyCapture();
 		ValorController->KeyBindMessage.Reset();
+		return true;
+	}
+	if (Target == TEXT("Mute") && Parts.Num() > 3)
+	{
+		// 플레이어 탭(7-6): Set_Mute_Chat_<PlayerId> / Set_Mute_Ping_<PlayerId>. 누를 때마다 켜고 끈다.
+		const int32 PlayerId = FCString::Atoi(*Parts[3]);
+		for (const AValorPlayerState* Player : GetOtherPlayers(GetWorld(), ValorController->PlayerState))
+		{
+			if (Player->GetPlayerId() == PlayerId)
+			{
+				const FString Name = Player->GetPlayerName();
+				if (Action == TEXT("Chat"))
+				{
+					ValorController->SetChatMuted(Name, !ValorController->IsChatMuted(Name));
+				}
+				else if (Action == TEXT("Ping"))
+				{
+					ValorController->SetPingMuted(Name, !ValorController->IsPingMuted(Name));
+				}
+				break;
+			}
+		}
 		return true;
 	}
 	if (Target == TEXT("Close"))
@@ -351,6 +407,11 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 			ValorController->CancelKeyCapture();
 			Settings.ResetKeyBindings();
 			ValorController->KeyBindMessage = TEXT("ALL KEYS RESET TO DEFAULT");
+		}
+		else if (ValorController->SettingsTab == 3)
+		{
+			ValorController->ClearMutes();
+			return true;
 		}
 		else
 		{
@@ -487,9 +548,9 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	const float Margin = 26.0f * S;
 	DrawCenteredText(TEXT("SETTINGS"), FLinearColor::White, PanelX + Margin, PanelY + (12.0f * S), 40.0f * S, MediumFont, 0.0f);
 	const float TabY = PanelY + (60.0f * S);
-	const float TabWidth = 180.0f * S;
+	const float TabWidth = 140.0f * S;
 	const float TabHeight = 36.0f * S;
-	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS")};
+	static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS"), TEXT("PLAYERS")};
 	for (int32 TabIndex = 0; TabIndex < NumTabs; ++TabIndex)
 	{
 		DrawButton(PanelX + Margin + (TabIndex * (TabWidth + (10.0f * S))), TabY, TabWidth, TabHeight, TabNames[TabIndex], TabIndex == Tab, FName(*FString::Printf(TEXT("Set_Tab_%d"), TabIndex)));
@@ -644,6 +705,46 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 		auto CentimetersPer360 = [DegreesPerCount](float Dpi) { return DegreesPerCount > 0.0f ? (360.0f / DegreesPerCount) / Dpi * 2.54f : 0.0f; };
 		DrawShadowedText(FString::Printf(TEXT("360 TURN:  %.1f cm @ 400 DPI   |   %.1f cm @ 800 DPI   |   %.1f cm @ 1600 DPI   (SAME NUMBERS AS VALORANT SENSITIVITY)"),
 			CentimetersPer360(400.0f), CentimetersPer360(800.0f), CentimetersPer360(1600.0f)), HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
+	}
+
+	// 플레이어 탭(7-6): 이름(팀 색) / 팀 / 채팅·핑 음소거 버튼.
+	if (Tab == 3)
+	{
+		const TArray<const AValorPlayerState*> Players = GetOtherPlayers(GetWorld(), ValorController->PlayerState);
+		const AValorPlayerState* SelfState = ValorController->GetPlayerState<AValorPlayerState>();
+		const EValorTeam SelfTeam = SelfState ? SelfState->GetTeam() : EValorTeam::None;
+		const float NameX = ContentX + (8.0f * S);
+		const float TeamX = ContentX + (ContentWidth * 0.36f);
+		const float ChatX = ContentX + (ContentWidth * 0.52f);
+		const float PingX = ContentX + (ContentWidth * 0.72f);
+		const float ButtonWidth = ContentWidth * 0.18f;
+		float Y = ContentY;
+		DrawShadowedText(TEXT("PLAYER"), HintColor, NameX, Y, SmallFont, S, 0.0f);
+		DrawShadowedText(TEXT("TEAM"), HintColor, TeamX, Y, SmallFont, S, 0.0f);
+		DrawShadowedText(TEXT("CHAT"), HintColor, ChatX, Y, SmallFont, S, 0.0f);
+		DrawShadowedText(TEXT("PINGS"), HintColor, PingX, Y, SmallFont, S, 0.0f);
+		Y += Row;
+		if (Players.Num() == 0)
+		{
+			DrawShadowedText(TEXT("NO OTHER PLAYERS"), LabelColor, NameX, Y + (4.0f * S), SmallFont, S, 0.0f);
+			Y += Row;
+		}
+		for (const AValorPlayerState* Player : Players)
+		{
+			const FString Name = Player->GetPlayerName();
+			const bool bAlly = Player->GetTeam() != EValorTeam::None && Player->GetTeam() == SelfTeam;
+			const bool bEnemy = Player->GetTeam() != EValorTeam::None && SelfTeam != EValorTeam::None && !bAlly;
+			const FLinearColor NameColor = bEnemy ? FLinearColor(1.0f, 0.45f, 0.42f, 1.0f) : FLinearColor(0.45f, 0.95f, 0.85f, 1.0f);
+			DrawCenteredText(Name.Left(24), NameColor, NameX, Y, ControlHeight, SmallFont, 0.0f);
+			DrawCenteredText(bAlly ? TEXT("ALLY") : (bEnemy ? TEXT("ENEMY") : TEXT("-")), LabelColor, TeamX, Y, ControlHeight, SmallFont, 0.0f);
+			const bool bChatMuted = ValorController->IsChatMuted(Name);
+			const bool bPingMuted = ValorController->IsPingMuted(Name);
+			DrawButton(ChatX, Y, ButtonWidth, ControlHeight, bChatMuted ? TEXT("MUTED") : TEXT("ON"), bChatMuted, FName(*FString::Printf(TEXT("Set_Mute_Chat_%d"), Player->GetPlayerId())));
+			DrawButton(PingX, Y, ButtonWidth, ControlHeight, bPingMuted ? TEXT("MUTED") : TEXT("ON"), bPingMuted, FName(*FString::Printf(TEXT("Set_Mute_Ping_%d"), Player->GetPlayerId())));
+			Y += Row;
+		}
+		DrawShadowedText(TEXT("MUTING HIDES THAT PLAYER'S CHAT AND PINGS ON YOUR SCREEN ONLY.  IT RESETS WHEN YOU LEAVE THE SERVER.  CONSOLE: ValorMute <NAME>"),
+			HintColor, ContentX, Y + (14.0f * S), SmallFont, S, 0.0f);
 	}
 
 	// 키 탭: 마지막 결과 또는 사용법.

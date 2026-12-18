@@ -18,6 +18,18 @@ namespace
 	const FLinearColor ChatAllTextColor(1.0f, 1.0f, 1.0f, 1.0f);
 	const FLinearColor ChatNoticeColor(1.0f, 0.85f, 0.35f, 1.0f);
 	const FLinearColor PingColor(1.0f, 0.82f, 0.25f, 1.0f);
+	const FLinearColor EnemyPingColor(1.0f, 0.25f, 0.22f, 1.0f);
+	const FLinearColor DangerPingColor(1.0f, 0.55f, 0.1f, 1.0f);
+
+	FLinearColor GetPingColor(EValorPingType Type)
+	{
+		switch (Type)
+		{
+		case EValorPingType::Enemy: return EnemyPingColor;
+		case EValorPingType::Danger: return DangerPingColor;
+		default: return PingColor;
+		}
+	}
 
 	// 화면에 그릴 채팅 한 줄(줄바꿈 뒤).
 	struct FChatDrawLine
@@ -117,6 +129,11 @@ void AValorHUD::DrawChat(float UIScale)
 	for (int32 Index = Log.Num() - 1; Index >= 0 && Shown < MaxEntries; --Index)
 	{
 		const AValorPlayerController::FChatLogEntry& Entry = Log[Index];
+		// 음소거한 사람의 줄은 없는 것처럼(7-6).
+		if (!Entry.bNotice && (Entry.bPing ? ValorController->IsPingMuted(Entry.Message.SenderName) : ValorController->IsChatMuted(Entry.Message.SenderName)))
+		{
+			continue;
+		}
 		const float Age = static_cast<float>(Now - Entry.LocalTime);
 		float Alpha = 1.0f;
 		if (!bOpen)
@@ -138,7 +155,7 @@ void AValorHUD::DrawChat(float UIScale)
 			const bool bAlly = Message.SenderTeam == LocalTeam && LocalTeam != EValorTeam::None;
 			Prefix = ValorChatRules::FormatPrefix(Message);
 			PrefixColor = (bAlly || LocalTeam == EValorTeam::None) ? ChatAllyColor : ChatEnemyColor;
-			TextColor = Message.Channel == EValorChatChannel::Team ? ChatTeamTextColor : ChatAllTextColor;
+			TextColor = Entry.bPing ? WithAlpha(DangerPingColor, 1.0f) : (Message.Channel == EValorChatChannel::Team ? ChatTeamTextColor : ChatAllTextColor);
 		}
 		const TArray<FString> Wrapped = Wrap(Entry.Message.Text, TextWidth(Prefix));
 
@@ -212,7 +229,7 @@ void AValorHUD::DrawPings(float UIScale)
 	for (const AValorPlayerController::FPingMarker& Ping : ValorController->GetPings())
 	{
 		const float Age = static_cast<float>(Now - Ping.LocalTime);
-		if (Age < 0.0f || Age > ValorChatRules::PingLifetimeSeconds)
+		if (Age < 0.0f || Age > ValorChatRules::PingLifetimeSeconds || ValorController->IsPingMuted(Ping.SenderName))
 		{
 			continue;
 		}
@@ -241,7 +258,7 @@ void AValorHUD::DrawPings(float UIScale)
 		// 마름모(처음 0.3초는 크게 퍼졌다 줄어든다) + 이름·거리.
 		const float Pulse = 1.0f + (FMath::Clamp(1.0f - (Age / 0.3f), 0.0f, 1.0f) * 1.5f);
 		const float Radius = 11.0f * S * Pulse;
-		const FLinearColor Color = WithAlpha(PingColor, Alpha);
+		const FLinearColor Color = WithAlpha(GetPingColor(Ping.Type), Alpha);
 		const FLinearColor Outline = FLinearColor(0.0f, 0.0f, 0.0f, 0.7f * Alpha);
 		const FVector2D Corners[] = {
 			Position + FVector2D(0.0f, -Radius), Position + FVector2D(Radius, 0.0f), Position + FVector2D(0.0f, Radius), Position + FVector2D(-Radius, 0.0f)};
@@ -252,7 +269,16 @@ void AValorHUD::DrawPings(float UIScale)
 			DrawLine(A.X + 1.0f, A.Y + 1.0f, B.X + 1.0f, B.Y + 1.0f, Outline, 3.0f * S);
 			DrawLine(A.X, A.Y, B.X, B.Y, Color, 2.0f * S);
 		}
-		DrawRect2D(PingColor, Position.X - (2.0f * S), Position.Y - (2.0f * S), 4.0f * S, 4.0f * S, Alpha);
+		DrawRect2D(GetPingColor(Ping.Type), Position.X - (2.0f * S), Position.Y - (2.0f * S), 4.0f * S, 4.0f * S, Alpha);
+		// 적 발견·위험: 마름모 위에 글자.
+		const FString Label = ValorChatRules::GetPingLabel(Ping.Type);
+		if (!Label.IsEmpty())
+		{
+			float LabelWidth = 0.0f;
+			float LabelHeight = 0.0f;
+			GetTextSize(Label, LabelWidth, LabelHeight, Font, S);
+			DrawShadowedText(Label, Color, Position.X, Position.Y - Radius - LabelHeight - (2.0f * S), Font, S, 0.5f);
+		}
 
 		const float Meters = FVector::Dist(CameraLocation, Ping.Location) / 100.0f;
 		float LabelY = Position.Y + Radius + (4.0f * S);

@@ -115,6 +115,40 @@ namespace ValorChatRules
 			Message.Channel == EValorChatChannel::Team ? TEXT("(TEAM)") : TEXT("(ALL)"), *Message.SenderName);
 	}
 
+	const TCHAR* GetPingLabel(EValorPingType Type)
+	{
+		switch (Type)
+		{
+		case EValorPingType::Enemy: return TEXT("ENEMY SPOTTED");
+		case EValorPingType::Danger: return TEXT("WATCH OUT");
+		default: return TEXT("");
+		}
+	}
+
+	const TCHAR* GetPingRadioText(EValorPingType Type)
+	{
+		switch (Type)
+		{
+		case EValorPingType::Enemy: return TEXT("Enemy spotted");
+		case EValorPingType::Danger: return TEXT("Watch out here");
+		default: return TEXT("");
+		}
+	}
+
+	EValorPingType ResolvePingType(EValorPingType Requested, bool bValidEnemyTarget)
+	{
+		if (Requested == EValorPingType::Enemy && !bValidEnemyTarget)
+		{
+			return EValorPingType::Location;
+		}
+		return Requested;
+	}
+
+	bool IsEnemyTeam(EValorTeam SenderTeam, EValorTeam TargetTeam)
+	{
+		return SenderTeam == EValorTeam::None || TargetTeam != SenderTeam;
+	}
+
 	bool FRateLimiter::TryConsume(double Now, int32 MaxCount, double WindowSeconds)
 	{
 		Times.RemoveAll([Now, WindowSeconds](double Time) { return Now - Time >= WindowSeconds; });
