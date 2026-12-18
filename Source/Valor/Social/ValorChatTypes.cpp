@@ -1,5 +1,7 @@
 #include "Social/ValorChatTypes.h"
 
+#include "Misc/ConfigCacheIni.h"
+
 namespace ValorChatRules
 {
 	bool IsAllowedChatChar(TCHAR Character)
@@ -158,5 +160,93 @@ namespace ValorChatRules
 		}
 		Times.Add(Now);
 		return true;
+	}
+}
+
+namespace ValorChatRules
+{
+	FString FilterProfanity(const FString& Text, const TArray<FString>& BlockedWords)
+	{
+		FString Result = Text;
+		int32 Index = 0;
+		while (Index < Result.Len())
+		{
+			if (!FChar::IsAlnum(Result[Index]))
+			{
+				++Index;
+				continue;
+			}
+			int32 End = Index;
+			while (End < Result.Len() && FChar::IsAlnum(Result[End]))
+			{
+				++End;
+			}
+			const FString Word = Result.Mid(Index, End - Index).ToLower();
+			for (const FString& Entry : BlockedWords)
+			{
+				const bool bPrefix = Entry.EndsWith(TEXT("*"));
+				const FString Blocked = (bPrefix ? Entry.LeftChop(1) : Entry).ToLower();
+				if (!Blocked.IsEmpty() && (bPrefix ? Word.StartsWith(Blocked) : Word == Blocked))
+				{
+					for (int32 Mask = Index; Mask < End; ++Mask)
+					{
+						Result[Mask] = TEXT('*');
+					}
+					break;
+				}
+			}
+			Index = End;
+		}
+		return Result;
+	}
+}
+
+namespace ValorChatFilter
+{
+	namespace
+	{
+		const TCHAR* Section = TEXT("/Script/Valor.ValorChatFilter");
+	}
+
+	bool IsEnabled()
+	{
+		bool bEnabled = true;
+		if (GConfig)
+		{
+			GConfig->GetBool(Section, TEXT("bEnabled"), bEnabled, GGameUserSettingsIni);
+		}
+		return bEnabled;
+	}
+
+	void SetEnabled(bool bEnabled)
+	{
+		if (GConfig)
+		{
+			GConfig->SetBool(Section, TEXT("bEnabled"), bEnabled, GGameUserSettingsIni);
+			GConfig->Flush(false, GGameUserSettingsIni);
+		}
+	}
+
+	const TArray<FString>& GetBlockedWords()
+	{
+		static TArray<FString> Words = []()
+		{
+			TArray<FString> Loaded;
+			if (GConfig)
+			{
+				GConfig->GetArray(Section, TEXT("BlockedWords"), Loaded, GGameIni);
+			}
+			if (Loaded.IsEmpty())
+			{
+				Loaded = { TEXT("fuck*"), TEXT("shit*"), TEXT("bitch*"), TEXT("cunt*"), TEXT("asshole*"), TEXT("dick"), TEXT("dicks"), TEXT("bastard*"), TEXT("retard*"), TEXT("nigger*"), TEXT("nigga*"), TEXT("faggot*"), TEXT("kys") };
+			}
+			return Loaded;
+		}();
+		return Words;
+	}
+
+	FString GetDisplayText(const FString& Text)
+	{
+		return IsEnabled() ? ValorChatRules::FilterProfanity(Text, GetBlockedWords()) : Text;
 	}
 }

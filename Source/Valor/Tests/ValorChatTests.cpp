@@ -80,3 +80,35 @@ bool FValorChatRulesTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// 채팅 거르기(9-6): 낱말 단위, 대소문자 무시, *로 끝나면 앞부분이 같은 낱말 모두.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorChatFilterTest, "Valor.Chat.Filter", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FValorChatFilterTest::RunTest(const FString& Parameters)
+{
+	using namespace ValorChatRules;
+	const TArray<FString> Words = { TEXT("shit*"), TEXT("ass"), TEXT("kys") };
+
+	TestEqual(TEXT("낱말 가림"), FilterProfanity(TEXT("what the shit"), Words), FString(TEXT("what the ****")));
+	TestEqual(TEXT("대소문자 무시"), FilterProfanity(TEXT("SHIT happens"), Words), FString(TEXT("**** happens")));
+	TestEqual(TEXT("*로 끝나면 뒤가 붙어도"), FilterProfanity(TEXT("shitty aim"), Words), FString(TEXT("****** aim")));
+	TestEqual(TEXT("전체 일치만(class 속 ass는 그대로)"), FilterProfanity(TEXT("class pass ass"), Words), FString(TEXT("class pass ***")));
+	TestEqual(TEXT("문장 부호 사이"), FilterProfanity(TEXT("kys!!ass."), Words), FString(TEXT("***!!***.")));
+	TestEqual(TEXT("길이 그대로"), FilterProfanity(TEXT("gl hf"), Words), FString(TEXT("gl hf")));
+	TestEqual(TEXT("빈 목록"), FilterProfanity(TEXT("shit"), TArray<FString>()), FString(TEXT("shit")));
+
+	// 설정 파일 목록(DefaultGame.ini)을 읽는다.
+	TestTrue(TEXT("금지어 목록이 있다"), ValorChatFilter::GetBlockedWords().Num() > 0);
+
+	// 켜고 끔(저장): 바꿨다 되돌린다.
+	const bool bWasEnabled = ValorChatFilter::IsEnabled();
+	ValorChatFilter::SetEnabled(true);
+	TestEqual(TEXT("켜면 가림"), ValorChatFilter::GetDisplayText(TEXT("oh shit")), FString(TEXT("oh ****")));
+	ValorChatFilter::SetEnabled(false);
+	TestEqual(TEXT("끄면 원문"), ValorChatFilter::GetDisplayText(TEXT("oh shit")), FString(TEXT("oh shit")));
+	ValorChatFilter::SetEnabled(bWasEnabled);
+	return true;
+}
+
+#endif

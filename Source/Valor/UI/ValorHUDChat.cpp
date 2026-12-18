@@ -157,7 +157,9 @@ void AValorHUD::DrawChat(float UIScale)
 			PrefixColor = (bAlly || LocalTeam == EValorTeam::None) ? ChatAllyColor : ChatEnemyColor;
 			TextColor = Entry.bPing ? WithAlpha(DangerPingColor, 1.0f) : (Message.Channel == EValorChatChannel::Team ? ChatTeamTextColor : ChatAllTextColor);
 		}
-		const TArray<FString> Wrapped = Wrap(Entry.Message.Text, TextWidth(Prefix));
+		// 채팅 거르기(9-6): 사람이 보낸 글만(안내·핑 무전은 그대로).
+		const FString& DisplayText = Entry.bNotice || Entry.bPing ? Entry.Message.Text : ValorChatFilter::GetDisplayText(Entry.Message.Text);
+		const TArray<FString> Wrapped = Wrap(DisplayText, TextWidth(Prefix));
 
 		// 아래에서 위로 쌓으므로 뒤 줄부터 넣는다.
 		for (int32 LineIndex = Wrapped.Num() - 1; LineIndex >= 0; --LineIndex)

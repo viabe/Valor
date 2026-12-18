@@ -224,6 +224,10 @@ public:
 	UFUNCTION(Exec)
 	void ValorUnmuteAll();
 
+	// 채팅 거르기(9-6): ValorChatFilter 0/1(저장). 인자 없이(-1)는 지금 상태만 알림.
+	UFUNCTION(Exec)
+	void ValorChatFilter(int32 Enable = -1);
+
 	// 서버가 받아들여 보낸 채팅·핑 수(서버에서만 센다. 도구 확인용).
 	int32 GetServerAcceptedChatCount() const { return ServerAcceptedChats; }
 	int32 GetServerAcceptedPingCount() const { return ServerAcceptedPings; }

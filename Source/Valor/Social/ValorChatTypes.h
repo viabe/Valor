@@ -103,6 +103,10 @@ namespace ValorChatRules
 	// 화면 한 줄: "(TEAM) NetA: hello", 죽었으면 "*DEAD* (ALL) NetA: gg".
 	FString FormatPrefix(const FValorChatMessage& Message);
 
+	// 채팅 거르기(9-6): 금지어에 맞는 낱말(영문·숫자 덩어리, 대소문자 무시)을 같은 길이의 *로 바꾼다.
+	// 목록 항목이 *로 끝나면 그 글자로 시작하는 낱말 모두("shit*" → shitty), 아니면 낱말 전체가 같을 때만(class 속 ass는 그대로).
+	FString FilterProfanity(const FString& Text, const TArray<FString>& BlockedWords);
+
 	// 보내기 제한: 최근 보낸 시각을 기억하고 창 안의 개수를 센다.
 	struct FRateLimiter
 	{
@@ -111,4 +115,15 @@ namespace ValorChatRules
 		// 지금 하나 더 보내도 되면 기록하고 true.
 		bool TryConsume(double Now, int32 MaxCount, double WindowSeconds);
 	};
+}
+
+// 채팅 거르기 설정(9-6). 받는 쪽 화면에서만 가린다(서버·로그는 원문). 켜고 끔은 GameUserSettings.ini에 저장(기본 켬).
+// 금지어 목록: DefaultGame.ini [/Script/Valor.ValorChatFilter] +BlockedWords=..., 없으면 코드의 기본 목록.
+namespace ValorChatFilter
+{
+	bool IsEnabled();
+	void SetEnabled(bool bEnabled);
+	const TArray<FString>& GetBlockedWords();
+	// 화면에 보일 글: 켜져 있으면 거른 글, 꺼져 있으면 원문.
+	FString GetDisplayText(const FString& Text);
 }

@@ -67,3 +67,12 @@ void AValorPlayerController::ValorUnmuteAll()
 	ClearMutes();
 	ClientMessage(TEXT("All players unmuted."));
 }
+
+void AValorPlayerController::ValorChatFilter(int32 Enable)
+{
+	if (Enable == 0 || Enable == 1)
+	{
+		::ValorChatFilter::SetEnabled(Enable == 1);
+	}
+	ClientChatNotice_Implementation(::ValorChatFilter::IsEnabled() ? TEXT("CHAT FILTER ON") : TEXT("CHAT FILTER OFF"));
+}
