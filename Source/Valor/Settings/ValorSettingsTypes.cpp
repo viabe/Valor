@@ -87,6 +87,24 @@ namespace ValorSettingsRules
 		SanitizeLines(Settings.Outer, Defaults.Outer);
 	}
 
+	void Sanitize(FValorSniperCrosshairSettings& Settings)
+	{
+		const FValorSniperCrosshairSettings Defaults;
+		Settings.Color.A = 255;
+		Settings.CenterDotThickness = SanitizeFloat(Settings.CenterDotThickness, 0.0f, MaxSniperDotThickness, Defaults.CenterDotThickness);
+		Settings.CenterDotOpacity = SanitizeFloat(Settings.CenterDotOpacity, 0.0f, 1.0f, Defaults.CenterDotOpacity);
+	}
+
+	const TCHAR* GetAdsModeLabel(EValorAdsCrosshairMode Mode)
+	{
+		switch (Mode)
+		{
+		case EValorAdsCrosshairMode::Primary: return TEXT("SAME AS PRIMARY");
+		case EValorAdsCrosshairMode::Custom: return TEXT("CUSTOM");
+		default: return TEXT("SCOPE DOT");
+		}
+	}
+
 	bool TryParseHexColor(const FString& Text, FColor& OutColor)
 	{
 		FString Hex = Text.TrimStartAndEnd();

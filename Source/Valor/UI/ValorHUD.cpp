@@ -119,7 +119,6 @@ void AValorHUD::DrawHUD()
 
 	// 조준선 모양은 플레이어 설정(설정 창에서 바꾸면 다음 프레임부터 반영).
 	const FValorCrosshairSettings& Crosshair = UValorUserSettings::Get().GetCrosshair();
-	const FLinearColor CrosshairColor = FLinearColor::FromSRGBColor(Crosshair.Color);
 
 	if (bLocalDead)
 	{
@@ -130,18 +129,6 @@ void AValorHUD::DrawHUD()
 	{
 		DrawScopeOverlay(*CombatComponent->GetEquippedWeapon(), CenterX, CenterY, UIScale);
 	}
-	else if (bHasWeapon && Stance.bIsADS)
-	{
-		// ADS: 조준경 점만 표시. 카메라가 반동을 따라가므로(CameraRecoilFollowRatio=1) 이 점이 곧 탄이 향하는 곳이다.
-		const float DotSize = ADSDotSize * UIScale;
-		if (Crosshair.bOutlines)
-		{
-			const float Outline = Crosshair.OutlineThickness * UIScale;
-			DrawRect2D(FLinearColor::Black, CenterX - (DotSize * 0.5f) - Outline, CenterY - (DotSize * 0.5f) - Outline, DotSize + (Outline * 2.0f), DotSize + (Outline * 2.0f), Crosshair.OutlineOpacity);
-		}
-
-		DrawRect2D(CrosshairColor, CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, 1.0f);
-	}
 	else
 	{
 		// 선은 탄퍼짐만큼 벌어진다(DrawCrosshair 설명).
@@ -149,7 +136,17 @@ void AValorHUD::DrawHUD()
 		const float FiringErrorPixels = bHasWeapon ? AngleToPixels(FMath::Max(0.0f, Spray.SprayErrorDegrees - Spray.RestErrorDegrees), FocalLengthPixels) * ErrorDisplayMultiplier : 0.0f;
 		const float MovementErrorPixels = bHasWeapon ? AngleToPixels(Spray.MovementErrorDegrees, FocalLengthPixels) * ErrorDisplayMultiplier : 0.0f;
 
-		DrawCrosshair(Crosshair, CenterX, CenterY, UIScale, FiringErrorPixels, MovementErrorPixels);
+		// ADS(9-3): 조준 방식에 따라 조준경 점(기본) / 기본 조준선 / 조준 전용 조준선.
+		// 카메라가 반동을 따라가므로(CameraRecoilFollowRatio=1) 화면 가운데가 곧 탄이 향하는 곳이다.
+		const FValorCrosshairSettings* AdsCrosshair = UValorUserSettings::Get().GetAdsCrosshair();
+		if (bHasWeapon && Stance.bIsADS && !AdsCrosshair)
+		{
+			DrawAdsDot(Crosshair, CenterX, CenterY, UIScale);
+		}
+		else
+		{
+			DrawCrosshair(bHasWeapon && Stance.bIsADS ? *AdsCrosshair : Crosshair, CenterX, CenterY, UIScale, FiringErrorPixels, MovementErrorPixels);
+		}
 	}
 
 	if (bHasWeapon && CVarValorRecoilDebug.GetValueOnGameThread() > 0)
@@ -415,8 +412,29 @@ void AValorHUD::DrawScopeOverlay(const AValorWeaponBase& Weapon, float CenterX, 
 	DrawRect2D(ScopeReticleColor, CenterX - HalfThickness, CenterY - InnerRadius, Thickness, LineLength, 1.0f);
 	DrawRect2D(ScopeReticleColor, CenterX - HalfThickness, CenterY + Gap, Thickness, LineLength, 1.0f);
 
-	const float DotSize = FMath::Max(1.0f, ScopeCenterDotSize * UIScale);
-	DrawRect2D(FLinearColor::FromSRGBColor(UValorUserSettings::Get().GetCrosshair().Color), CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, 1.0f);
+	DrawSniperDot(UValorUserSettings::Get().GetSniperCrosshair(), CenterX, CenterY, UIScale);
+}
+
+void AValorHUD::DrawAdsDot(const FValorCrosshairSettings& Crosshair, float CenterX, float CenterY, float Scale)
+{
+	const float DotSize = ADSDotSize * Scale;
+	if (Crosshair.bOutlines)
+	{
+		const float Outline = Crosshair.OutlineThickness * Scale;
+		DrawRect2D(FLinearColor::Black, CenterX - (DotSize * 0.5f) - Outline, CenterY - (DotSize * 0.5f) - Outline, DotSize + (Outline * 2.0f), DotSize + (Outline * 2.0f), Crosshair.OutlineOpacity);
+	}
+	DrawRect2D(FLinearColor::FromSRGBColor(Crosshair.Color), CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, 1.0f);
+}
+
+void AValorHUD::DrawSniperDot(const FValorSniperCrosshairSettings& Sniper, float CenterX, float CenterY, float Scale)
+{
+	// 저격 점(9-3): 두께 1 = ScopeCenterDotSize(3)픽셀. 끄거나 두께 0이면 그리지 않는다.
+	if (!Sniper.bCenterDot || Sniper.CenterDotThickness <= 0.0f)
+	{
+		return;
+	}
+	const float DotSize = FMath::Max(1.0f, ScopeCenterDotSize * Sniper.CenterDotThickness * Scale);
+	DrawRect2D(FLinearColor::FromSRGBColor(Sniper.Color), CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, Sniper.CenterDotOpacity);
 }
 
 float AValorHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y, UFont* Font, float Scale, float AlignX)

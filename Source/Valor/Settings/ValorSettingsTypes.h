@@ -99,6 +99,39 @@ struct FValorCrosshairSettings
 	FValorCrosshairLineSettings Outer;
 };
 
+// 조준(ADS) 중 조준선(9-3). Dot = 조준경 점(이 프로젝트의 원래 모습), Primary = 기본 조준선 그대로, Custom = 조준 전용 조준선.
+UENUM()
+enum class EValorAdsCrosshairMode : uint8
+{
+	Dot,
+	Primary,
+	Custom
+};
+
+// 저격 조준경 가운데 점(9-3, 발로란트 코드의 S 구역). 두께 1 = 3픽셀(1080p).
+USTRUCT()
+struct FValorSniperCrosshairSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FColor Color = FColor::White;
+
+	UPROPERTY()
+	bool bCenterDot = true;
+
+	UPROPERTY()
+	float CenterDotThickness = 1.0f;
+
+	UPROPERTY()
+	float CenterDotOpacity = 1.0f;
+
+	bool operator==(const FValorSniperCrosshairSettings& Other) const
+	{
+		return Color == Other.Color && bCenterDot == Other.bCenterDot && CenterDotThickness == Other.CenterDotThickness && CenterDotOpacity == Other.CenterDotOpacity;
+	}
+};
+
 // 설정 규칙(순수 함수, 단위 테스트 대상).
 namespace ValorSettingsRules
 {
@@ -127,6 +160,12 @@ namespace ValorSettingsRules
 	// 저장 파일을 손으로 고쳤거나 깨졌을 때(NaN, 범위 밖) 쓸 수 있는 값으로 되돌린다.
 	void Sanitize(FValorControlSettings& Settings);
 	void Sanitize(FValorCrosshairSettings& Settings);
+	void Sanitize(FValorSniperCrosshairSettings& Settings);
+
+	// 저격 점 두께 범위(발로란트 0~4)와 픽셀(두께 1 = 3픽셀).
+	inline constexpr float MaxSniperDotThickness = 4.0f;
+	inline constexpr float SniperDotPixelsPerThickness = 3.0f;
+	const TCHAR* GetAdsModeLabel(EValorAdsCrosshairMode Mode);
 
 	// "FF00FF", "#ff00ff" → 색. 6자리만 받는다(알파는 항상 불투명, 투명도는 따로 있다).
 	bool TryParseHexColor(const FString& Text, FColor& OutColor);

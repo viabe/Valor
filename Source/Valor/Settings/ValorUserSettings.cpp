@@ -16,6 +16,8 @@ void UValorUserSettings::PostInitProperties()
 	// CDO는 여기 오기 전에 ini 값을 읽었다. 손으로 고쳤거나 깨진 값은 쓸 수 있는 범위로 돌린다(저장은 하지 않는다).
 	ValorSettingsRules::Sanitize(Controls);
 	ValorSettingsRules::Sanitize(Crosshair);
+	ValorSettingsRules::Sanitize(AdsCrosshair);
+	ValorSettingsRules::Sanitize(SniperCrosshair);
 	ValorGraphicsRules::Sanitize(Graphics);
 	ValorAudioRules::Sanitize(Audio);
 	AppliedGraphics = Graphics;
@@ -25,6 +27,8 @@ void UValorUserSettings::Save()
 {
 	ValorSettingsRules::Sanitize(Controls);
 	ValorSettingsRules::Sanitize(Crosshair);
+	ValorSettingsRules::Sanitize(AdsCrosshair);
+	ValorSettingsRules::Sanitize(SniperCrosshair);
 	ValorGraphicsRules::Sanitize(Graphics);
 
 	// 소리(9-1): 싸므로 저장할 때마다 적용한다.
@@ -124,7 +128,55 @@ void UValorUserSettings::ResetControls()
 
 void UValorUserSettings::ResetCrosshair()
 {
-	Crosshair = FValorCrosshairSettings();
+	if (CrosshairEditProfile == 1)
+	{
+		AdsCrosshairMode = EValorAdsCrosshairMode::Dot;
+		AdsCrosshair = FValorCrosshairSettings();
+	}
+	else if (CrosshairEditProfile == 2)
+	{
+		SniperCrosshair = FValorSniperCrosshairSettings();
+	}
+	else
+	{
+		Crosshair = FValorCrosshairSettings();
+	}
+}
+
+const FValorCrosshairSettings* UValorUserSettings::GetAdsCrosshair() const
+{
+	switch (AdsCrosshairMode)
+	{
+	case EValorAdsCrosshairMode::Primary: return &Crosshair;
+	case EValorAdsCrosshairMode::Custom: return &AdsCrosshair;
+	default: return nullptr;
+	}
+}
+
+FValorCrosshairCodeData UValorUserSettings::MakeCrosshairCodeData() const
+{
+	FValorCrosshairCodeData Data;
+	Data.Primary = Crosshair;
+	Data.bCustomAds = AdsCrosshairMode == EValorAdsCrosshairMode::Custom;
+	Data.Ads = AdsCrosshair;
+	Data.Sniper = SniperCrosshair;
+	return Data;
+}
+
+void UValorUserSettings::ApplyCrosshairCode(const FValorCrosshairCodeData& Data)
+{
+	Crosshair = Data.Primary;
+	SniperCrosshair = Data.Sniper;
+	if (Data.bCustomAds)
+	{
+		AdsCrosshairMode = EValorAdsCrosshairMode::Custom;
+		AdsCrosshair = Data.Ads;
+	}
+	else if (AdsCrosshairMode == EValorAdsCrosshairMode::Custom)
+	{
+		// 발로란트에서 조준 전용을 끈 코드: 조준 중에도 기본 조준선.
+		AdsCrosshairMode = EValorAdsCrosshairMode::Primary;
+	}
 }
 
 void UValorUserSettings::ResetGraphics()

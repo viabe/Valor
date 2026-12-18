@@ -713,7 +713,7 @@ void AValorPlayerController::ValorCrosshairColor(const FString& HexColor)
 
 void AValorPlayerController::ValorCrosshairImport(const FString& Code)
 {
-	FValorCrosshairSettings Imported;
+	FValorCrosshairCodeData Imported;
 	FString Error;
 	if (!ValorCrosshairCode::TryParse(Code, Imported, Error))
 	{
@@ -721,9 +721,9 @@ void AValorPlayerController::ValorCrosshairImport(const FString& Code)
 		return;
 	}
 	UValorUserSettings& Settings = UValorUserSettings::Get();
-	Settings.EditCrosshair() = Imported;
+	Settings.ApplyCrosshairCode(Imported);
 	Settings.Save();
-	ClientMessage(FString::Printf(TEXT("Crosshair imported: %s"), *ValorCrosshairCode::Make(Settings.GetCrosshair())));
+	ClientMessage(FString::Printf(TEXT("Crosshair imported: %s"), *ValorCrosshairCode::Make(Settings.MakeCrosshairCodeData())));
 }
 
 void AValorPlayerController::ValorRangeReset()
@@ -734,7 +734,7 @@ void AValorPlayerController::ValorRangeReset()
 
 void AValorPlayerController::ValorCrosshairExport()
 {
-	const FString Code = ValorCrosshairCode::Make(UValorUserSettings::Get().GetCrosshair());
+	const FString Code = ValorCrosshairCode::Make(UValorUserSettings::Get().MakeCrosshairCodeData());
 	FPlatformApplicationMisc::ClipboardCopy(*Code);
 	ClientMessage(FString::Printf(TEXT("Crosshair code (copied): %s"), *Code));
 }

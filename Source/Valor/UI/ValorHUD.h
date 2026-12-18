@@ -8,6 +8,7 @@ struct FValorShooterStance;
 struct FValorSprayEvaluation;
 struct FValorCrosshairSettings;
 struct FValorCrosshairLineSettings;
+struct FValorSniperCrosshairSettings;
 class AValorCharacter;
 
 /**
@@ -136,6 +137,9 @@ private:
 	// 게임 화면과 설정 창 미리보기가 같은 함수를 쓴다(보이는 모양이 같도록).
 	void DrawCrosshair(const FValorCrosshairSettings& Crosshair, float CenterX, float CenterY, float Scale, float FiringErrorPixels, float MovementErrorPixels);
 	void DrawCrosshairLines(const FValorCrosshairSettings& Crosshair, const FValorCrosshairLineSettings& Lines, float CenterX, float CenterY, float Scale, float ExtraOffset);
+	// 조준 중 조준경 점(조준 방식 SCOPE DOT)과 저격 조준경 가운데 점(9-3). 설정 창 미리보기도 쓴다.
+	void DrawAdsDot(const FValorCrosshairSettings& Crosshair, float CenterX, float CenterY, float Scale);
+	void DrawSniperDot(const FValorSniperCrosshairSettings& Sniper, float CenterX, float CenterY, float Scale);
 	void DrawRect2D(const FLinearColor& Color, float X, float Y, float Width, float Height, float Opacity);
 	void DrawRecoilDebug(float CenterX, float CenterY, float FocalLengthPixels, const FValorSprayEvaluation& Spray, const FValorShooterStance& Stance, const FRotator& AppliedViewOffset);
 

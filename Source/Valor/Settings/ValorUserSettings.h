@@ -6,6 +6,7 @@
 #include "Settings/ValorSettingsTypes.h"
 #include "Settings/ValorGraphicsSettings.h"
 #include "Settings/ValorAudioSettings.h"
+#include "Settings/ValorCrosshairCode.h"
 #include "ValorUserSettings.generated.h"
 
 /**
@@ -38,7 +39,27 @@ public:
 	void Save();
 
 	void ResetControls();
+	// 지금 설정 창이 고치는 조준선 칸(9-3)만 기본으로: 기본 / 조준(방식 포함) / 저격.
 	void ResetCrosshair();
+
+	// 조준·저격 조준선(9-3). 조준 중 그릴 조준선: Dot이면 nullptr(조준경 점), Primary면 기본, Custom이면 조준 전용.
+	EValorAdsCrosshairMode GetAdsCrosshairMode() const { return AdsCrosshairMode; }
+	void SetAdsCrosshairMode(EValorAdsCrosshairMode Mode) { AdsCrosshairMode = Mode; }
+	const FValorCrosshairSettings* GetAdsCrosshair() const;
+	const FValorCrosshairSettings& GetCustomAdsCrosshair() const { return AdsCrosshair; }
+	FValorCrosshairSettings& EditCustomAdsCrosshair() { return AdsCrosshair; }
+	const FValorSniperCrosshairSettings& GetSniperCrosshair() const { return SniperCrosshair; }
+	FValorSniperCrosshairSettings& EditSniperCrosshair() { return SniperCrosshair; }
+
+	// 설정 창 CROSSHAIR 탭이 고치는 칸: 0 기본, 1 조준, 2 저격. 저장하지 않는다(창을 열 때마다 기본부터는 아니다).
+	int32 GetCrosshairEditProfile() const { return CrosshairEditProfile; }
+	void SetCrosshairEditProfile(int32 Profile) { CrosshairEditProfile = FMath::Clamp(Profile, 0, 2); }
+	// 설정 창 항목이 고치는 조준선: 칸이 조준이면 조준 전용, 아니면 기본.
+	FValorCrosshairSettings& EditMenuCrosshair() { return CrosshairEditProfile == 1 ? AdsCrosshair : Crosshair; }
+
+	// 발로란트 코드 ↔ 세 조준선(8-5, 9-3). 코드에 조준 전용(s;1)이 없으면 조준 방식이 CUSTOM일 때만 기본 조준선으로 바꾼다.
+	FValorCrosshairCodeData MakeCrosshairCodeData() const;
+	void ApplyCrosshairCode(const FValorCrosshairCodeData& Data);
 
 	// 화면(8-5). 고친 뒤 Save()를 부르면 바뀐 값을 엔진에 바로 적용한다(해상도·창 모드는 그 값이 바뀌었을 때만).
 	const FValorGraphicsSettings& GetGraphics() const { return Graphics; }
@@ -93,6 +114,17 @@ private:
 
 	UPROPERTY(config)
 	FValorGraphicsSettings Graphics;
+
+	UPROPERTY(config)
+	EValorAdsCrosshairMode AdsCrosshairMode = EValorAdsCrosshairMode::Dot;
+
+	UPROPERTY(config)
+	FValorCrosshairSettings AdsCrosshair;
+
+	UPROPERTY(config)
+	FValorSniperCrosshairSettings SniperCrosshair;
+
+	int32 CrosshairEditProfile = 0;
 
 	UPROPERTY(config)
 	FValorAudioSettings Audio;

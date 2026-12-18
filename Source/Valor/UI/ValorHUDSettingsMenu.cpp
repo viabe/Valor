@@ -202,32 +202,32 @@ namespace ValorSettingsMenu
 			{
 				MakeHeader(TEXT("GENERAL")),
 				MakeColor(),
-				MakeBool(TEXT("Outlines"), TEXT("OUTLINES"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().bOutlines; }),
-				MakeFloat(TEXT("OutlineOpacity"), TEXT("OUTLINE OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().OutlineOpacity; }),
-				MakeFloat(TEXT("OutlineThickness"), TEXT("OUTLINE THICKNESS"), 1.0f, 6.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().OutlineThickness; }),
-				MakeBool(TEXT("CenterDot"), TEXT("CENTER DOT"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().bCenterDot; }),
-				MakeFloat(TEXT("DotOpacity"), TEXT("DOT OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().CenterDotOpacity; }),
-				MakeFloat(TEXT("DotThickness"), TEXT("DOT THICKNESS"), 1.0f, 6.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().CenterDotThickness; }),
+				MakeBool(TEXT("Outlines"), TEXT("OUTLINES"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().bOutlines; }),
+				MakeFloat(TEXT("OutlineOpacity"), TEXT("OUTLINE OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().OutlineOpacity; }),
+				MakeFloat(TEXT("OutlineThickness"), TEXT("OUTLINE THICKNESS"), 1.0f, 6.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().OutlineThickness; }),
+				MakeBool(TEXT("CenterDot"), TEXT("CENTER DOT"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().bCenterDot; }),
+				MakeFloat(TEXT("DotOpacity"), TEXT("DOT OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().CenterDotOpacity; }),
+				MakeFloat(TEXT("DotThickness"), TEXT("DOT THICKNESS"), 1.0f, 6.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().CenterDotThickness; }),
 			},
 			{
 				MakeHeader(TEXT("INNER LINES")),
-				MakeBool(TEXT("InnerShow"), TEXT("SHOW"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Inner.bShow; }),
-				MakeFloat(TEXT("InnerOpacity"), TEXT("OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Inner.Opacity; }),
-				MakeFloat(TEXT("InnerLength"), TEXT("LENGTH"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Inner.Length; }),
-				MakeFloat(TEXT("InnerThickness"), TEXT("THICKNESS"), 0.0f, 10.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Inner.Thickness; }),
-				MakeFloat(TEXT("InnerOffset"), TEXT("OFFSET"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Inner.Offset; }),
-				MakeBool(TEXT("InnerMove"), TEXT("MOVEMENT ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Inner.bMovementError; }),
-				MakeBool(TEXT("InnerFire"), TEXT("FIRING ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Inner.bFiringError; }),
+				MakeBool(TEXT("InnerShow"), TEXT("SHOW"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().Inner.bShow; }),
+				MakeFloat(TEXT("InnerOpacity"), TEXT("OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Inner.Opacity; }),
+				MakeFloat(TEXT("InnerLength"), TEXT("LENGTH"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Inner.Length; }),
+				MakeFloat(TEXT("InnerThickness"), TEXT("THICKNESS"), 0.0f, 10.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Inner.Thickness; }),
+				MakeFloat(TEXT("InnerOffset"), TEXT("OFFSET"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Inner.Offset; }),
+				MakeBool(TEXT("InnerMove"), TEXT("MOVEMENT ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().Inner.bMovementError; }),
+				MakeBool(TEXT("InnerFire"), TEXT("FIRING ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().Inner.bFiringError; }),
 			},
 			{
 				MakeHeader(TEXT("OUTER LINES")),
-				MakeBool(TEXT("OuterShow"), TEXT("SHOW"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Outer.bShow; }),
-				MakeFloat(TEXT("OuterOpacity"), TEXT("OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Outer.Opacity; }),
-				MakeFloat(TEXT("OuterLength"), TEXT("LENGTH"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Outer.Length; }),
-				MakeFloat(TEXT("OuterThickness"), TEXT("THICKNESS"), 0.0f, 10.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Outer.Thickness; }),
-				MakeFloat(TEXT("OuterOffset"), TEXT("OFFSET"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditCrosshair().Outer.Offset; }),
-				MakeBool(TEXT("OuterMove"), TEXT("MOVEMENT ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Outer.bMovementError; }),
-				MakeBool(TEXT("OuterFire"), TEXT("FIRING ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditCrosshair().Outer.bFiringError; }),
+				MakeBool(TEXT("OuterShow"), TEXT("SHOW"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().Outer.bShow; }),
+				MakeFloat(TEXT("OuterOpacity"), TEXT("OPACITY"), 0.0f, 1.0f, 0.05f, 2, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Outer.Opacity; }),
+				MakeFloat(TEXT("OuterLength"), TEXT("LENGTH"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Outer.Length; }),
+				MakeFloat(TEXT("OuterThickness"), TEXT("THICKNESS"), 0.0f, 10.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Outer.Thickness; }),
+				MakeFloat(TEXT("OuterOffset"), TEXT("OFFSET"), 0.0f, 20.0f, 1.0f, 0, [](UValorUserSettings& S) -> float& { return S.EditMenuCrosshair().Outer.Offset; }),
+				MakeBool(TEXT("OuterMove"), TEXT("MOVEMENT ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().Outer.bMovementError; }),
+				MakeBool(TEXT("OuterFire"), TEXT("FIRING ERROR"), [](UValorUserSettings& S) -> bool& { return S.EditMenuCrosshair().Outer.bFiringError; }),
 			}};
 
 		// 2: 키. 이동 / 무기 / 스킬·화면 세 열(EValorKeyAction 순서). 설정 창 Esc·F10은 고정이라 없다.
@@ -325,9 +325,45 @@ namespace ValorSettingsMenu
 				MakeBool(TEXT("MuteUnfocused"), TEXT("MUTE WHEN UNFOCUSED"), [](UValorUserSettings& S) -> bool& { return S.EditAudio().bMuteWhenUnfocused; }),
 			}};
 
+		// 1(조준 칸, 9-3): 맨 위에 조준 방식. 아래 항목은 CUSTOM일 때 쓰는 조준 전용 조준선을 고친다.
+		static const FColumns CrosshairAds = []()
+		{
+			FColumns Columns = Crosshair;
+			Columns[0].Insert(MakeChoice(TEXT("AdsMode"), TEXT("ADS CROSSHAIR"),
+				[](const UValorUserSettings& S) { return static_cast<int32>(S.GetAdsCrosshairMode()); },
+				[](UValorUserSettings& S, int32 Value) { S.SetAdsCrosshairMode(static_cast<EValorAdsCrosshairMode>(Value)); },
+				[]() { return TArray<int32>{0, 1, 2}; },
+				[](int32 Value) { return FString(ValorSettingsRules::GetAdsModeLabel(static_cast<EValorAdsCrosshairMode>(Value))); }), 1);
+			return Columns;
+		}();
+
+		// 1(저격 칸, 9-3): 조준경 가운데 점.
+		static const FColumns CrosshairSniper = {
+			{
+				MakeHeader(TEXT("SNIPER SCOPE CENTER DOT")),
+				MakeBool(TEXT("SniperDot"), TEXT("CENTER DOT"), [](UValorUserSettings& S) -> bool& { return S.EditSniperCrosshair().bCenterDot; }),
+				MakeChoice(TEXT("SniperColor"), TEXT("DOT COLOR"),
+					[](const UValorUserSettings& S) { return FMath::Max(0, ValorSettingsRules::GetCrosshairColorPresets().IndexOfByKey(S.GetSniperCrosshair().Color)); },
+					[](UValorUserSettings& S, int32 Value)
+					{
+						const TArray<FColor>& Presets = ValorSettingsRules::GetCrosshairColorPresets();
+						S.EditSniperCrosshair().Color = Presets.IsValidIndex(Value) ? Presets[Value] : Presets[0];
+					},
+					[]() { TArray<int32> Options; for (int32 Index = 0; Index < ValorSettingsRules::GetCrosshairColorPresets().Num(); ++Index) { Options.Add(Index); } return Options; },
+					[](int32 Value) { return GetColorPresetName(Value); }),
+				MakeFloat(TEXT("SniperThickness"), TEXT("DOT THICKNESS"), 0.0f, ValorSettingsRules::MaxSniperDotThickness, 0.1f, 1,
+					[](UValorUserSettings& S) -> float& { return S.EditSniperCrosshair().CenterDotThickness; }),
+				MakeFloat(TEXT("SniperOpacity"), TEXT("DOT OPACITY"), 0.0f, 1.0f, 0.05f, 2,
+					[](UValorUserSettings& S) -> float& { return S.EditSniperCrosshair().CenterDotOpacity; }),
+			}};
+
 		switch (Tab)
 		{
-		case 1: return Crosshair;
+		case 1:
+		{
+			const int32 Profile = UValorUserSettings::Get().GetCrosshairEditProfile();
+			return Profile == 1 ? CrosshairAds : (Profile == 2 ? CrosshairSniper : Crosshair);
+		}
 		case 5: return Audio;
 		case 2: return Keys;
 		case 4: return Video;
@@ -555,16 +591,23 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		const int32 Index = FCString::Atoi(*Action);
 		if (Presets.IsValidIndex(Index))
 		{
-			Settings.EditCrosshair().Color = Presets[Index];
+			Settings.EditMenuCrosshair().Color = Presets[Index];
 			Settings.Save();
 		}
+		return true;
+	}
+
+	if (Target == TEXT("Profile"))
+	{
+		// 조준선 칸(9-3): 0 기본, 1 조준, 2 저격.
+		Settings.SetCrosshairEditProfile(FCString::Atoi(*Action));
 		return true;
 	}
 
 	if (Target == TEXT("CodeCopy"))
 	{
 		// 조준선 코드(8-5): 지금 조준선을 발로란트 코드로 클립보드에.
-		const FString Code = ValorCrosshairCode::Make(Settings.GetCrosshair());
+		const FString Code = ValorCrosshairCode::Make(Settings.MakeCrosshairCodeData());
 		FPlatformApplicationMisc::ClipboardCopy(*Code);
 		ValorController->KeyBindMessage = TEXT("CROSSHAIR CODE COPIED TO CLIPBOARD");
 		return true;
@@ -574,11 +617,11 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		// 클립보드의 발로란트 코드로 조준선을 바꾼다.
 		FString Clipboard;
 		FPlatformApplicationMisc::ClipboardPaste(Clipboard);
-		FValorCrosshairSettings Imported;
+		FValorCrosshairCodeData Imported;
 		FString Error;
 		if (ValorCrosshairCode::TryParse(Clipboard, Imported, Error))
 		{
-			Settings.EditCrosshair() = Imported;
+			Settings.ApplyCrosshairCode(Imported);
 			Settings.Save();
 			ValorController->KeyBindMessage = TEXT("CROSSHAIR CODE IMPORTED");
 		}
@@ -769,9 +812,34 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 		DrawRect2D(FLinearColor(0.03f, 0.03f, 0.04f, 1.0f), ContentX, ContentY, HalfWidth, PreviewHeight, 1.0f);
 		DrawRect2D(FLinearColor(0.55f, 0.57f, 0.6f, 1.0f), ContentX + HalfWidth, ContentY, HalfWidth, PreviewHeight, 1.0f);
 		const float GameScale = Canvas->ClipY / 1080.0f;
-		DrawCrosshair(Settings.GetCrosshair(), ContentX + (HalfWidth * 0.5f), ContentY + (PreviewHeight * 0.5f), GameScale, 0.0f, 0.0f);
-		DrawCrosshair(Settings.GetCrosshair(), ContentX + (HalfWidth * 1.5f), ContentY + (PreviewHeight * 0.5f), GameScale, 0.0f, 0.0f);
-		DrawShadowedText(TEXT("PREVIEW"), HintColor, ContentX + (8.0f * S), ContentY + (6.0f * S), SmallFont, S * 0.85f, 0.0f);
+		// 미리보기는 지금 고치는 칸(9-3): 기본 조준선 / 조준 중 모습 / 저격 점.
+		const int32 Profile = Settings.GetCrosshairEditProfile();
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const float PreviewX = ContentX + (HalfWidth * (Side == 0 ? 0.5f : 1.5f));
+			const float PreviewY = ContentY + (PreviewHeight * 0.5f);
+			if (Profile == 2)
+			{
+				DrawSniperDot(Settings.GetSniperCrosshair(), PreviewX, PreviewY, GameScale);
+			}
+			else if (Profile == 1 && !Settings.GetAdsCrosshair())
+			{
+				DrawAdsDot(Settings.GetCrosshair(), PreviewX, PreviewY, GameScale);
+			}
+			else
+			{
+				DrawCrosshair(Profile == 1 ? *Settings.GetAdsCrosshair() : Settings.GetCrosshair(), PreviewX, PreviewY, GameScale, 0.0f, 0.0f);
+			}
+		}
+		// 칸 고르기 버튼(미리보기 왼쪽 위).
+		static const TCHAR* const ProfileNames[] = {TEXT("PRIMARY"), TEXT("ADS"), TEXT("SNIPER")};
+		const float ProfileWidth = 92.0f * S;
+		const float ProfileHeight = 24.0f * S;
+		for (int32 ProfileIndex = 0; ProfileIndex < 3; ++ProfileIndex)
+		{
+			DrawButton(ContentX + (6.0f * S) + (ProfileIndex * (ProfileWidth + (6.0f * S))), ContentY + (6.0f * S), ProfileWidth, ProfileHeight, ProfileNames[ProfileIndex],
+				ProfileIndex == Profile, FName(*FString::Printf(TEXT("Set_Profile_%d"), ProfileIndex)));
+		}
 		ContentY += PreviewHeight + (16.0f * S);
 	}
 
@@ -805,7 +873,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 			FString Label = Item.Label;
 			if (Item.Type == EItemType::Color)
 			{
-				Label += FString::Printf(TEXT("  #%s"), *Settings.GetCrosshair().Color.ToHex().Left(6));
+				Label += FString::Printf(TEXT("  #%s"), *Settings.EditMenuCrosshair().Color.ToHex().Left(6));
 			}
 			DrawCenteredText(Label, LabelColor, ColumnX + (4.0f * S), Y, Row, SmallFont, 0.0f);
 
@@ -869,7 +937,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 				for (int32 Index = 0; Index < Presets.Num(); ++Index)
 				{
 					const float SwatchX = ControlX + (Index * (Swatch + (5.0f * S)));
-					if (Settings.GetCrosshair().Color == Presets[Index])
+					if (Settings.EditMenuCrosshair().Color == Presets[Index])
 					{
 						const float Border = 2.0f * S;
 						DrawRect2D(FLinearColor::White, SwatchX - Border, SwatchY - Border, Swatch + (Border * 2.0f), Swatch + (Border * 2.0f), 1.0f);
@@ -940,7 +1008,11 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 		DrawButton(ContentX, Y, ButtonWidth, ControlHeight, TEXT("COPY CODE"), false, TEXT("Set_CodeCopy"));
 		DrawButton(ContentX + ButtonWidth + (10.0f * S), Y, ButtonWidth, ControlHeight, TEXT("PASTE CODE"), false, TEXT("Set_CodePaste"));
 		const bool bHasMessage = !ValorController->KeyBindMessage.IsEmpty();
-		const FString Text = bHasMessage ? ValorController->KeyBindMessage : FString::Printf(TEXT("VALORANT CODE:  %s"), *ValorCrosshairCode::Make(Settings.GetCrosshair()));
+		// 조준 칸(9-3)에서 CUSTOM이 아니면 아래 항목이 쓰이지 않는다고 알린다.
+		const bool bAdsItemsUnused = Settings.GetCrosshairEditProfile() == 1 && Settings.GetAdsCrosshairMode() != EValorAdsCrosshairMode::Custom;
+		const FString Text = bHasMessage ? ValorController->KeyBindMessage
+			: (bAdsItemsUnused ? FString(TEXT("ADS CROSSHAIR = CUSTOM TO USE THE ITEMS ABOVE WHILE AIMING"))
+				: FString::Printf(TEXT("VALORANT CODE:  %s"), *ValorCrosshairCode::Make(Settings.MakeCrosshairCodeData())));
 		DrawCenteredText(Text.Left(110), bHasMessage ? AccentColor : HintColor, ContentX + (ButtonWidth * 2.0f) + (24.0f * S), Y, ControlHeight, SmallFont, 0.0f);
 	}
 
