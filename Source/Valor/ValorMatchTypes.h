@@ -221,6 +221,9 @@ namespace ValorSurrenderRules
 
 	// 시작할 수 없을 때 보여 줄 문구.
 	VALOR_API FString GetBlockMessage(EValorSurrenderBlock Block, int32 MinRound);
+
+	// 채팅으로 항복 투표를 시작(또는 찬성)하는 명령인가: /ff, /surrender, /concede(대소문자·앞뒤 공백 무시). 이 글은 채팅으로 보내지 않는다.
+	VALOR_API bool IsChatCommand(const FString& Text);
 }
 
 // 스파이크 설치·해체 진행 계산(서버 스파이크와 테스트가 같이 쓴다). 값은 발로란트 기준: 설치 4초, 해체 7초(절반 3.5초 지점 저장).

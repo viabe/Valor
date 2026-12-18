@@ -104,6 +104,12 @@ void AValorPlayerController::ServerSendChat_Implementation(const FString& Text, 
 		ClientChatNotice(TEXT("TOO MANY MESSAGES. WAIT A MOMENT."));
 		return;
 	}
+	// 항복 투표 명령(/ff 등): 채팅으로 보내지 않고 설정 창 SURRENDER와 같이 처리한다(시작 또는 찬성, 막히면 이유가 투표 창에 뜬다).
+	if (ValorSurrenderRules::IsChatCommand(Clean))
+	{
+		ServerSurrenderVote_Implementation(true);
+		return;
+	}
 
 	const AValorPlayerState* SenderState = GetPlayerState<AValorPlayerState>();
 	const AValorCharacter* SenderCharacter = Cast<AValorCharacter>(GetPawn());

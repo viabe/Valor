@@ -21,7 +21,7 @@
 //  1) 1라운드: A가 항복 → 거부("FROM ROUND 2"), 서버에 투표 없음.
 //  2) 2라운드: A가 항복(찬성 1/2) → B 화면에 투표(아직 투표 안 함) → B가 F6(반대) → 실패. 둘 다 실패 결과를 봄.
 //     A가 다시 항복 → 거부("ALREADY VOTED THIS HALF").
-//  3) 3라운드(후반, 새 반): A가 항복 → B가 F5(찬성) → 통과. 경기 끝: 항복 팀 TeamA, 승자 TeamB, 둘 다 결과 화면.
+//  3) 3라운드(후반, 새 반): A가 팀 채팅 "/ff"로 항복(채팅 줄로는 안 옴) → B가 F5(찬성) → 통과. 경기 끝: 항복 팀 TeamA, 승자 TeamB, 둘 다 결과 화면.
 //  4) 결과 화면 뒤 대기실: 항복 표시가 지워짐. 둘 다 나가고 끝.
 // 로그는 SURR로 시작한다.
 // 실행(Docs/NetTools.md):
@@ -251,6 +251,11 @@ namespace ValorSurrenderTool
 				Expect(Round == 3, TEXT("3라운드에 경기 끝"));
 				Expect(GameState->GetSurrenderedTeam() == MyState->GetTeam() && GameState->GetMatchWinner() == ValorTeams::GetOpposingTeam(MyState->GetTeam()), TEXT("결과 화면: 우리 팀 항복, 상대 승리"));
 				Expect(!View.bActive && View.Result == EValorSurrenderResult::Passed, TEXT("투표 창: 통과"));
+				// A의 "/ff"는 채팅으로 보내지 않는다.
+				for (const AValorPlayerController::FChatLogEntry& Entry : Controller->GetChatLog())
+				{
+					Expect(!Entry.Message.Text.Contains(TEXT("/ff")), TEXT("/ff가 채팅 줄로 오면 안 됨"));
+				}
 				Step = 50;
 				return false;
 			}
@@ -325,12 +330,12 @@ namespace ValorSurrenderTool
 				return false;
 
 			case 7:
-				// 3라운드(후반): 다시 시작.
+				// 3라운드(후반): 채팅 명령으로 다시 시작.
 				if (Round != 3 || Phase != EValorRoundPhase::BuyPhase)
 				{
 					return false;
 				}
-				Controller.ValorSurrender();
+				Controller.ValorTeamSay(TEXT("/ff"));
 				Step = 8;
 				return false;
 

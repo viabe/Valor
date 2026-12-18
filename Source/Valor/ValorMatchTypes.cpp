@@ -198,6 +198,13 @@ namespace ValorSurrenderRules
 		default: return FString();
 		}
 	}
+
+	bool IsChatCommand(const FString& Text)
+	{
+		const FString Trimmed = Text.TrimStartAndEnd();
+		return Trimmed.Equals(TEXT("/ff"), ESearchCase::IgnoreCase) || Trimmed.Equals(TEXT("/surrender"), ESearchCase::IgnoreCase)
+			|| Trimmed.Equals(TEXT("/concede"), ESearchCase::IgnoreCase);
+	}
 }
 
 namespace ValorSpikeRules

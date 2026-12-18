@@ -52,6 +52,14 @@ bool FValorSurrenderRulesTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("이른 라운드 문구에 라운드"), GetBlockMessage(EValorSurrenderBlock::TooEarly, 5).Contains(TEXT("ROUND 5")));
 	TestTrue(TEXT("가능하면 문구 없음"), GetBlockMessage(EValorSurrenderBlock::None, 5).IsEmpty());
+
+	// 채팅 명령.
+	TestTrue(TEXT("/ff"), IsChatCommand(TEXT("/ff")));
+	TestTrue(TEXT("대문자·공백"), IsChatCommand(TEXT("  /FF ")));
+	TestTrue(TEXT("/surrender"), IsChatCommand(TEXT("/Surrender")));
+	TestTrue(TEXT("/concede"), IsChatCommand(TEXT("/concede")));
+	TestFalse(TEXT("ff는 그냥 채팅"), IsChatCommand(TEXT("ff")));
+	TestFalse(TEXT("뒤에 글이 붙으면 채팅"), IsChatCommand(TEXT("/ff now")));
 	return true;
 }
 
