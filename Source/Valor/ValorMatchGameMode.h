@@ -83,6 +83,11 @@ public:
 	const AValorPlayerState* FindDisconnectedPlayer(const FString& PlayerName) const;
 	// 접속이 끊겨 캐릭터를 치우기 직전(AValorPlayerController::PawnLeavingGame). 구매 단계면 지금 장비를 남길 수 있게 기록한다.
 	void HandlePawnLeavingGame(AController& Leaving);
+	// 나간 사람의 캐릭터를 그 자리에 남긴다(8-1, 규칙 ValorMatchRules::ShouldKeepAbandonedPawn). 남겼으면 true(컨트롤러만 떼고 캐릭터는 치우지 않는다).
+	// 남은 캐릭터는 그 라운드 동안 팀 생존자로 세고, 죽으면 보관 기록에 사망이 적힌다. 같은 라운드에 돌아오면 이어받는다.
+	bool TryAbandonPawn(AController& Leaving);
+	// 확인용(도구): 이름으로 남은 캐릭터 찾기.
+	class AValorCharacter* FindAbandonedPawn(const FString& OwnerName) const;
 
 	// === 대기실 팀 바꾸기(7-7) ===
 	// 상대 팀으로 옮긴다(서버 RPC가 부른다). 규칙은 ValorLobbyRules: 0라운드 대기 중에만, 한 팀 5명까지.
@@ -111,6 +116,7 @@ public:
 
 protected:
 	virtual float GetRespawnDelayAfterDeath() const override { return -1.0f; }
+	virtual AValorPlayerState* ResolveVictimState(AValorCharacter& Victim) const override;
 	virtual void OnCharacterKilled(AValorCharacter* Victim, AController* VictimController, AValorPlayerState* VictimState, AValorPlayerState* KillerState, bool bSelfKill) override;
 
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Timing", meta=(ClampMin="0.0"))
@@ -346,6 +352,14 @@ private:
 	// 재접속(7-2): 경기 중에 나간 사람의 기록. 경기를 접거나 새 경기를 시작하면 지운다.
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AValorPlayerState>> DisconnectedPlayers;
+
+	// 나간 사람이 남긴 캐릭터(8-1). 다음 라운드 시작·경기 정리에 치운다.
+	TArray<TWeakObjectPtr<AValorCharacter>> AbandonedPawns;
+	AValorPlayerState* FindDisconnectedPlayerById(const FUniqueNetIdRepl& UniqueId) const;
+	// 남은 캐릭터를 모두 치운다. bCaptureLoadout이면 살아 있는 캐릭터의 장비를 그 사람의 보관 기록으로 옮긴다(살아남은 사람처럼 다음 라운드에 가져간다).
+	void ClearAbandonedPawns(bool bCaptureLoadout);
+	// 돌아온 사람의 살아 있는 캐릭터를 목록에서 꺼낸다(없으면 nullptr).
+	AValorCharacter* TakeAbandonedPawn(const FUniqueNetIdRepl& UniqueId);
 
 	int32 BotCount = 0;
 	EValorBotBehavior BotBehavior = EValorBotBehavior::Idle;

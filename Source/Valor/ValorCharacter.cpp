@@ -134,6 +134,8 @@ void AValorCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AValorCharacter, bIsDead);
 	DOREPLIFETIME(AValorCharacter, RevealedToTeam);
 	DOREPLIFETIME(AValorCharacter, RevealEndServerTime);
+	DOREPLIFETIME(AValorCharacter, AbandonedTeam);
+	DOREPLIFETIME(AValorCharacter, AbandonedName);
 	DOREPLIFETIME_CONDITION(AValorCharacter, TagState, COND_OwnerOnly);
 }
 
@@ -388,6 +390,32 @@ void AValorCharacter::HandleSpikeInputReleased()
 	{
 		Movement->SetWantsToUseSpike(false);
 	}
+}
+
+void AValorCharacter::SetAbandoned(EValorTeam Team, const FString& OwnerName, const FUniqueNetIdRepl& OwnerId)
+{
+	AbandonedTeam = Team;
+	AbandonedName = OwnerName;
+	AbandonedOwnerId = OwnerId;
+	// 컨트롤러 없이도 떨어지고 멈춘다(점프 중에 나가도 공중에 떠 있지 않게).
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->bRunPhysicsWithNoController = true;
+		Movement->StopMovementImmediately();
+	}
+	ForceNetUpdate();
+}
+
+void AValorCharacter::ClearAbandoned()
+{
+	AbandonedTeam = EValorTeam::None;
+	AbandonedName.Reset();
+	AbandonedOwnerId = FUniqueNetIdRepl();
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->bRunPhysicsWithNoController = false;
+	}
+	ForceNetUpdate();
 }
 
 void AValorCharacter::KillByEnvironment(AActor* Causer)

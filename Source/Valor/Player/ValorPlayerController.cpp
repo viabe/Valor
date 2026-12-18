@@ -44,6 +44,11 @@ void AValorPlayerController::PawnLeavingGame()
 	if (AValorMatchGameMode* MatchGameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AValorMatchGameMode>() : nullptr)
 	{
 		MatchGameMode->HandlePawnLeavingGame(*this);
+		// 라운드 중이면 캐릭터를 치우지 않고 그 자리에 남긴다(8-1).
+		if (MatchGameMode->TryAbandonPawn(*this))
+		{
+			return;
+		}
 	}
 	Super::PawnLeavingGame();
 }

@@ -5,6 +5,7 @@
 #include "Components/ValorCharacterStateComponent.h"
 #include "Components/ValorTaggingTypes.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/OnlineReplStructs.h"
 #include "Interfaces/ValorWeaponOwnerInterface.h"
 #include "Weapons/ValorInventoryTypes.h"
 #include "ValorMatchTypes.h"
@@ -184,6 +185,15 @@ public:
 	// 서버 전용: 환경 원인(스파이크 폭발 등)으로 즉사시킨다. 킬피드에는 처치자 없이 나온다.
 	void KillByEnvironment(AActor* Causer);
 
+	// 나간 사람이 남긴 캐릭터(8-1). 컨트롤러가 없으므로 팀·이름을 캐릭터에 적어 둔다(모두에게 복제, 팀 판정·이름 표시).
+	// 주인의 온라인 ID는 서버만 안다(돌아오면 이 캐릭터를 이어받고, 죽으면 보관 기록에 사망을 적는다).
+	void SetAbandoned(EValorTeam Team, const FString& OwnerName, const FUniqueNetIdRepl& OwnerId);
+	void ClearAbandoned();
+	bool IsAbandoned() const { return AbandonedTeam != EValorTeam::None; }
+	EValorTeam GetAbandonedTeam() const { return AbandonedTeam; }
+	const FString& GetAbandonedName() const { return AbandonedName; }
+	const FUniqueNetIdRepl& GetAbandonedOwnerId() const { return AbandonedOwnerId; }
+
 	// 정찰 표시: 이 캐릭터의 위치를 그 팀 화면에 Seconds 동안 보여 준다(서버 전용). 가장 최근 표시 하나만 기억한다.
 	void RevealToTeam(EValorTeam Team, float Seconds);
 	bool IsRevealedTo(EValorTeam Team) const;
@@ -294,6 +304,15 @@ protected:
 
 	UPROPERTY(Replicated)
 	float RevealEndServerTime = 0.0f;
+
+	// 나간 사람이 남긴 캐릭터(8-1).
+	UPROPERTY(Replicated)
+	EValorTeam AbandonedTeam = EValorTeam::None;
+
+	UPROPERTY(Replicated)
+	FString AbandonedName;
+
+	FUniqueNetIdRepl AbandonedOwnerId;
 
 	UPROPERTY(ReplicatedUsing=OnRep_IsDead, VisibleInstanceOnly, BlueprintReadOnly, Category = "Valor|Death")
 	bool bIsDead = false;

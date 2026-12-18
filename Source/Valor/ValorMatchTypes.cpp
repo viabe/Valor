@@ -3,6 +3,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Player/ValorPlayerState.h"
+#include "ValorCharacter.h"
 
 namespace ValorTeams
 {
@@ -24,6 +25,12 @@ namespace ValorTeams
 			if (const APawn* Pawn = Cast<APawn>(Actor))
 			{
 				PlayerState = Pawn->GetPlayerState<AValorPlayerState>();
+				// 나간 사람이 남긴 캐릭터(8-1): 컨트롤러·PlayerState가 없으니 캐릭터에 적어 둔 팀.
+				if (!PlayerState)
+				{
+					const AValorCharacter* Character = Cast<AValorCharacter>(Pawn);
+					return Character ? Character->GetAbandonedTeam() : EValorTeam::None;
+				}
 			}
 			else if (const AController* Controller = Cast<AController>(Actor))
 			{
@@ -132,6 +139,11 @@ namespace ValorMatchRules
 	bool ShouldKeepLoadoutOnLeave(EValorRoundPhase Phase)
 	{
 		return Phase == EValorRoundPhase::BuyPhase;
+	}
+
+	bool ShouldKeepAbandonedPawn(EValorRoundPhase Phase)
+	{
+		return Phase == EValorRoundPhase::BuyPhase || Phase == EValorRoundPhase::Combat || Phase == EValorRoundPhase::SpikePlanted || Phase == EValorRoundPhase::RoundEnd;
 	}
 }
 

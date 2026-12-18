@@ -158,6 +158,7 @@ namespace ValorReconnectTool
 				Expect(Kept && Kept->CarriedLoadout.bValid && Kept->CarriedLoadout.PrimaryClass && Kept->CarriedLoadout.PrimaryClass->GetName().Contains(TEXT("Vandal")), TEXT("보관: 구매 단계에 나가면 밴달을 남김"));
 				Expect(Kept && Kept->GetRoundPurchases().Num() == 1, TEXT("보관: 이번 라운드 구매(되팔기용)"));
 				Expect(GameState->PlayerArray.Num() == 1, TEXT("보관 기록은 점수판 목록 밖"));
+				Expect(GameMode->FindAbandonedPawn(NameA()) != nullptr, TEXT("구매 단계에 나가면 캐릭터가 그 자리에 남음(8-1)"));
 				Step = 4;
 				return false;
 			}
@@ -194,10 +195,23 @@ namespace ValorReconnectTool
 
 			case 6:
 			{
-				// A가 교전 중에 나간다 → A 팀 전멸, B 승. 진 팀 보상이 보관 기록에 들어간다.
+				// A가 교전 중에 나간다 → 캐릭터가 남아(8-1) 바로 전멸은 아니다. 서버가 남은 캐릭터를 죽이면 A 팀 전멸, B 승.
+				// 그 사망은 A의 보관 기록에 적히고, 진 팀 보상도 보관 기록에 들어간다.
 				if (StateA)
 				{
 					Saved2 = Snapshot(*StateA);
+					return false;
+				}
+				if (Phase == EValorRoundPhase::Combat)
+				{
+					AValorCharacter* Body = GameMode->FindAbandonedPawn(NameA());
+					if (Body && Body->IsAlive() && !bKilledBody)
+					{
+						Expect(Body->GetAbandonedTeam() == Saved2.Team, TEXT("남은 캐릭터의 팀"));
+						Body->KillByEnvironment(nullptr);
+						bKilledBody = true;
+						Test->AddInfo(TEXT("RECON Server: A left in combat, body stayed; killed it"));
+					}
 					return false;
 				}
 				if (Phase != EValorRoundPhase::RoundEnd)
@@ -205,6 +219,13 @@ namespace ValorReconnectTool
 					return false;
 				}
 				const AValorPlayerState* Kept = GameMode->FindDisconnectedPlayer(NameA());
+				Expect(bKilledBody, TEXT("교전 중에 나간 A의 캐릭터가 남아 있었음"));
+				Expect(Kept && Kept->GetDeaths() == Saved2.Deaths + 1, TEXT("남은 캐릭터의 사망이 보관 기록에 적힘"));
+				if (Kept)
+				{
+					Saved2.Deaths = Kept->GetDeaths();
+					Saved2.Ult = Kept->GetUltimatePoints();
+				}
 				const bool bAWon = GameState->GetLastRoundWinner() == Saved2.Team;
 				ExpectedCredits = ValorMatchRules::ClampCredits(Saved2.Credits + ValorMatchRules::ComputeRoundReward(bAWon, bAWon ? 0 : 2));
 				Test->AddInfo(FString::Printf(TEXT("RECON Server: A left in combat, round %d winner=%d score=%d:%d kept credits=%d expected=%d loadout=%d"), Round,
@@ -343,7 +364,8 @@ namespace ValorReconnectTool
 				}
 				Test->AddInfo(FString::Printf(TEXT("RECON ClientA back again: round=%d phase=%d credits=%d deaths=%d ult=%d primary=%s"), Round, static_cast<int32>(Phase),
 					MyState->GetCredits(), MyState->GetDeaths(), MyState->GetUltimatePoints(), *PrimaryName(Me)));
-				Expect(MyState->GetDeaths() == Saved1.Deaths && MyState->GetTeam() == Saved1.Team, TEXT("두 번째 복구: 팀·사망 그대로"));
+				// 교전 중에 나간 뒤 남은 캐릭터를 서버가 죽였으므로(8-1) 사망이 하나 늘었다.
+				Expect(MyState->GetDeaths() == Saved1.Deaths + 1 && MyState->GetTeam() == Saved1.Team, TEXT("두 번째 복구: 팀 그대로, 남은 캐릭터의 사망 +1"));
 				Session->ReturnToMainMenu();
 				Step = 7;
 				return false;
@@ -416,7 +438,7 @@ namespace ValorReconnectTool
 				}
 				const AValorPlayerState* StateA = FindPlayerState<AValorPlayerState>(World, NameA());
 				Test->AddInfo(FString::Printf(TEXT("RECON ClientB sees A back: deaths=%d team=%d"), StateA ? StateA->GetDeaths() : -1, StateA ? static_cast<int32>(StateA->GetTeam()) : -1));
-				Expect(StateA && StateA->GetDeaths() == 1, TEXT("B 화면: 돌아온 A의 사망 기록 그대로"));
+				Expect(StateA && StateA->GetDeaths() == 2, TEXT("B 화면: 돌아온 A의 사망 기록(1라운드 + 남은 캐릭터)"));
 				Expect(DisconnectedRowSeen == 2, TEXT("B 점수판: A가 나갈 때마다 DISCONNECTED 줄"));
 				Expect(ValorState && ValorState->GetDisconnectedPlayers().IsEmpty(), TEXT("B 점수판: 돌아온 A의 DISCONNECTED 줄이 없어짐"));
 				Session->ReturnToMainMenu();
@@ -460,8 +482,8 @@ namespace ValorReconnectTool
 		{
 			Expect(After.Team == Before.Team && After.Team != EValorTeam::None, TEXT("복구: 같은 팀"));
 			Expect(After.Agent == Before.Agent && After.bAgentLocked, TEXT("복구: 같은 요원(확정)"));
-			Expect(After.Kills == Before.Kills && After.Deaths == Before.Deaths && After.Deaths == 1, TEXT("복구: 처치·사망 기록"));
-			Expect(After.Ult == Before.Ult && After.Ult == 2, TEXT("복구: 궁극기 포인트"));
+			Expect(After.Kills == Before.Kills && After.Deaths == Before.Deaths && After.Deaths >= 1, TEXT("복구: 처치·사망 기록"));
+			Expect(After.Ult == Before.Ult && After.Ult >= 2, TEXT("복구: 궁극기 포인트"));
 			if (bCheckCredits)
 			{
 				Expect(After.Credits == Before.Credits, TEXT("복구: 크레딧"));
@@ -487,6 +509,7 @@ namespace ValorReconnectTool
 		int32 ExpectedCredits = 0;
 		double RejoinTime = 0.0;
 		double BackSince = 0.0;
+		bool bKilledBody = false;
 		bool bWasAPresent = false;
 		int32 AbsenceCount = 0;
 		// B 점수판의 DISCONNECTED 줄(7-7)에서 나가 있는 A를 본 횟수(나간 번마다 한 번).

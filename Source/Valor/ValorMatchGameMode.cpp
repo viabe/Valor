@@ -162,6 +162,11 @@ int32 AValorMatchGameMode::CountAlivePlayers(EValorTeam Team) const
 			++Alive;
 		}
 	}
+	// 나간 사람이 남긴 캐릭터도 살아 있으면 센다(8-1: 마지막 한 명이 나가도 바로 전멸이 아니다).
+	for (const TWeakObjectPtr<AValorCharacter>& Abandoned : AbandonedPawns)
+	{
+		Alive += Abandoned.IsValid() && Abandoned->IsAlive() && Abandoned->GetAbandonedTeam() == Team ? 1 : 0;
+	}
 	return Alive;
 }
 
@@ -184,6 +189,8 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 
 	// 경기 중에 나갔던 사람이면 팀·요원·크레딧·기록을 되돌린다. 처음 온 사람은 인원이 적은 팀(나간 사람의 자리도 센다).
 	const bool bRestored = RestoreDisconnectedPlayer(*PlayerState);
+	// 같은 라운드에 돌아왔고 남겨 둔 캐릭터가 살아 있으면 이어받는다(8-1).
+	AValorCharacter* AbandonedPawn = bRestored ? TakeAbandonedPawn(PlayerState->GetUniqueId()) : nullptr;
 	if (!bRestored)
 	{
 		const EValorTeam NewTeam = PickTeamForNewPlayer(CountTeamSlots(EValorTeam::TeamA), CountTeamSlots(EValorTeam::TeamB));
@@ -204,8 +211,14 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 	}
 	UpdateLobbyCountdown();
 
-	// 대기·구매 단계면 바로 팀 스폰에 세우고, 교전 중이면 다음 라운드까지 기다린다(관전).
-	if (CurrentPhase == EValorRoundPhase::WaitingToStart || CurrentPhase == EValorRoundPhase::AgentSelect || CurrentPhase == EValorRoundPhase::BuyPhase)
+	// 남겨 둔 캐릭터를 이어받거나, 대기·구매 단계면 바로 팀 스폰에 세우고, 교전 중이면 다음 라운드까지 기다린다(관전).
+	if (AbandonedPawn)
+	{
+		AbandonedPawn->ClearAbandoned();
+		NewPlayer->Possess(AbandonedPawn);
+		UE_LOG(LogValorMatch, Log, TEXT("  남겨 둔 캐릭터를 이어받음"));
+	}
+	else if (CurrentPhase == EValorRoundPhase::WaitingToStart || CurrentPhase == EValorRoundPhase::AgentSelect || CurrentPhase == EValorRoundPhase::BuyPhase)
 	{
 		RebuildSpawnBases();
 		const AValorGameState* ValorGameState = GetValorGameState();
@@ -356,6 +369,101 @@ void AValorMatchGameMode::HandlePawnLeavingGame(AController& Leaving)
 	}
 }
 
+bool AValorMatchGameMode::TryAbandonPawn(AController& Leaving)
+{
+	AValorPlayerState* PlayerState = Leaving.GetPlayerState<AValorPlayerState>();
+	AValorCharacter* Character = Cast<AValorCharacter>(Leaving.GetPawn());
+	const UWorld* World = GetWorld();
+	if (!PlayerState || !Character || !World || World->bIsTearingDown || PlayerState->IsABot() || PlayerState->GetTeam() == EValorTeam::None
+		|| !PlayerState->GetUniqueId().IsValid() || !Character->IsAlive())
+	{
+		return false;
+	}
+	// 보관 기록을 남기는 경우에만(SaveDisconnectedPlayer와 같은 조건 + 라운드 진행 중).
+	if (!ValorMatchRules::ShouldKeepDisconnectedPlayer(RoundNumber, CurrentPhase) || !ValorMatchRules::ShouldKeepAbandonedPawn(CurrentPhase))
+	{
+		return false;
+	}
+	Character->SetAbandoned(PlayerState->GetTeam(), PlayerState->GetPlayerName(), PlayerState->GetUniqueId());
+	Leaving.UnPossess();
+	AbandonedPawns.Add(Character);
+	UE_LOG(LogValorMatch, Log, TEXT("%s 나감: 캐릭터를 그 자리에 남김"), *PlayerState->GetPlayerName());
+	return true;
+}
+
+AValorCharacter* AValorMatchGameMode::FindAbandonedPawn(const FString& OwnerName) const
+{
+	for (const TWeakObjectPtr<AValorCharacter>& Abandoned : AbandonedPawns)
+	{
+		if (Abandoned.IsValid() && Abandoned->GetAbandonedName() == OwnerName)
+		{
+			return Abandoned.Get();
+		}
+	}
+	return nullptr;
+}
+
+AValorPlayerState* AValorMatchGameMode::FindDisconnectedPlayerById(const FUniqueNetIdRepl& UniqueId) const
+{
+	if (!UniqueId.IsValid())
+	{
+		return nullptr;
+	}
+	for (AValorPlayerState* Saved : DisconnectedPlayers)
+	{
+		if (Saved && Saved->GetUniqueId() == UniqueId)
+		{
+			return Saved;
+		}
+	}
+	return nullptr;
+}
+
+AValorPlayerState* AValorMatchGameMode::ResolveVictimState(AValorCharacter& Victim) const
+{
+	if (Victim.IsAbandoned())
+	{
+		return FindDisconnectedPlayerById(Victim.GetAbandonedOwnerId());
+	}
+	return Super::ResolveVictimState(Victim);
+}
+
+void AValorMatchGameMode::ClearAbandonedPawns(bool bCaptureLoadout)
+{
+	for (const TWeakObjectPtr<AValorCharacter>& Abandoned : AbandonedPawns)
+	{
+		AValorCharacter* Character = Abandoned.Get();
+		if (!Character)
+		{
+			continue;
+		}
+		if (AValorPlayerState* Saved = Character->IsAbandoned() ? FindDisconnectedPlayerById(Character->GetAbandonedOwnerId()) : nullptr)
+		{
+			Saved->CarriedLoadout = bCaptureLoadout && Character->IsAlive() ? CaptureLoadout(*Character) : FValorCarriedLoadout();
+		}
+		Character->Destroy();
+	}
+	AbandonedPawns.Reset();
+}
+
+AValorCharacter* AValorMatchGameMode::TakeAbandonedPawn(const FUniqueNetIdRepl& UniqueId)
+{
+	if (!UniqueId.IsValid())
+	{
+		return nullptr;
+	}
+	for (int32 Index = AbandonedPawns.Num() - 1; Index >= 0; --Index)
+	{
+		AValorCharacter* Character = AbandonedPawns[Index].Get();
+		if (Character && Character->IsAbandoned() && Character->GetAbandonedOwnerId() == UniqueId && Character->IsAlive())
+		{
+			AbandonedPawns.RemoveAt(Index);
+			return Character;
+		}
+	}
+	return nullptr;
+}
+
 bool AValorMatchGameMode::RestoreDisconnectedPlayer(AValorPlayerState& PlayerState)
 {
 	const FUniqueNetIdRepl& UniqueId = PlayerState.GetUniqueId();
@@ -402,6 +510,7 @@ bool AValorMatchGameMode::RestoreDisconnectedPlayer(AValorPlayerState& PlayerSta
 
 void AValorMatchGameMode::ClearDisconnectedPlayers()
 {
+	ClearAbandonedPawns(false);
 	for (AValorPlayerState* Saved : DisconnectedPlayers)
 	{
 		if (Saved)
@@ -953,6 +1062,9 @@ void AValorMatchGameMode::BeginRound()
 	// 지난 라운드의 스킬 물체(연막·벽·투척물 등)를 치운다.
 	AValorAbilityActor::DestroyAll(GetWorld());
 
+	// 나간 사람이 남긴 캐릭터(8-1)를 치운다. 살아남았으면 장비를 보관 기록으로(경제 초기화면 아래에서 버린다).
+	ClearAbandonedPawns(!bEconomyReset);
+
 	TArray<AController*> Controllers;
 	GetMatchPlayers(Controllers);
 	int32 AttackIndex = 0;
@@ -1195,6 +1307,13 @@ void AValorMatchGameMode::OnCharacterKilled(AValorCharacter* Victim, AController
 
 	// 궁극기 포인트: 죽은 사람도 1점(장르 공통 규칙: 지는 쪽도 궁극기를 모은다).
 	AddUltimatePoints(VictimState, UltimatePointsPerEvent);
+
+	// 나간 사람이 남긴 캐릭터(8-1): 사망·궁극기는 위에서 보관 기록에 적혔다. 장비는 캐릭터와 함께 없어진다.
+	if (Victim && Victim->IsAbandoned() && VictimState)
+	{
+		VictimState->CarriedLoadout = FValorCarriedLoadout();
+		RefreshDisconnectedView();
+	}
 
 	CheckElimination();
 }

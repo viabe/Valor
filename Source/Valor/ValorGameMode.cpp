@@ -85,6 +85,11 @@ TSubclassOf<AValorWeaponBase> AValorGameMode::ResolveStartingSecondaryWeaponClas
 	return ResolvedStartingSecondaryWeaponClass;
 }
 
+AValorPlayerState* AValorGameMode::ResolveVictimState(AValorCharacter& Victim) const
+{
+	return Victim.GetPlayerState<AValorPlayerState>();
+}
+
 void AValorGameMode::HandleCharacterKilled(AValorCharacter* Victim, const FValorDamageEvent& KillingEvent)
 {
 	UWorld* World = GetWorld();
@@ -97,7 +102,7 @@ void AValorGameMode::HandleCharacterKilled(AValorCharacter* Victim, const FValor
 	const APawn* KillerPawn = Cast<APawn>(KillingEvent.Instigator.Get());
 	const AController* KillerController = KillerPawn ? KillerPawn->GetController() : nullptr;
 
-	AValorPlayerState* VictimState = Victim->GetPlayerState<AValorPlayerState>();
+	AValorPlayerState* VictimState = ResolveVictimState(*Victim);
 	AValorPlayerState* KillerState = KillerController ? KillerController->GetPlayerState<AValorPlayerState>() : nullptr;
 	const bool bSelfKill = KillerPawn == Victim;
 	const bool bHeadshot = KillingEvent.HitZone == EValorHitZone::Head;

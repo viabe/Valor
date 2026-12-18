@@ -53,6 +53,9 @@ protected:
 
 	virtual void OnCharacterKilled(AValorCharacter* Victim, AController* VictimController, class AValorPlayerState* VictimState, class AValorPlayerState* KillerState, bool bSelfKill) {}
 
+	// 죽은 캐릭터의 전적을 적을 PlayerState. 기본은 캐릭터의 PlayerState. 경기 모드는 나간 사람이 남긴 캐릭터(8-1)면 그 사람의 보관 기록.
+	virtual class AValorPlayerState* ResolveVictimState(AValorCharacter& Victim) const;
+
 	// 사망 후 부활까지 시간(초).
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Respawn", meta=(ClampMin="0.0"))
 	float RespawnDelay = 3.0f;

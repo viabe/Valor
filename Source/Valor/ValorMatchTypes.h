@@ -137,6 +137,10 @@ namespace ValorMatchRules
 	// 재접속: 나간 사람의 장비(총·실드·이번 라운드 구매)를 남겨 두는가. 구매 단계에 나갔을 때만.
 	// 교전 중에 나가면 캐릭터가 사라지며 장비도 없어진다(죽은 것과 같다).
 	VALOR_API bool ShouldKeepLoadoutOnLeave(EValorRoundPhase Phase);
+
+	// 나간 사람의 캐릭터를 그 자리에 남기는 단계(8-1): 라운드가 진행 중인 구매·교전·설치 뒤·라운드 결과.
+	// 남은 캐릭터는 그 라운드 동안 서 있고(죽을 수 있다) 다음 라운드 시작에 치운다. 돌아오면 이어받는다.
+	VALOR_API bool ShouldKeepAbandonedPawn(EValorRoundPhase Phase);
 }
 
 // 항복 투표(7-3) 결과. 투표가 끝난 뒤 잠시 화면에 보인다.
