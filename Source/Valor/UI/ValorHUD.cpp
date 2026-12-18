@@ -183,6 +183,7 @@ void AValorHUD::DrawHUD()
 		DrawRoundBanner(CenterX, CenterY, TextUIScale);
 		DrawSurrenderVote(TextUIScale);
 		DrawAfkWarning(CenterX, CenterY, TextUIScale);
+		DrawRangeStats(TextUIScale);
 		if (!bLocalDead)
 		{
 			DrawCredits(TextUIScale);
@@ -1173,7 +1174,12 @@ void AValorHUD::DrawMatchStatus(float CenterX, float UIScale)
 	{
 	case EValorRoundPhase::WaitingToStart: PhaseText = TEXT("WAITING FOR PLAYERS"); break;
 	case EValorRoundPhase::AgentSelect: PhaseText = TEXT("AGENT SELECT"); break;
-	case EValorRoundPhase::BuyPhase: PhaseText = FString::Printf(TEXT("ROUND %d  |  BUY PHASE (%s)"), ValorGameState->GetRoundNumber(), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu))); break;
+	case EValorRoundPhase::BuyPhase:
+		// 사격장(8-6)은 끝나지 않는 구매 단계.
+		PhaseText = ValorGameState->IsPracticeRange()
+			? FString::Printf(TEXT("PRACTICE RANGE  |  SHOP (%s)"), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu)))
+			: FString::Printf(TEXT("ROUND %d  |  BUY PHASE (%s)"), ValorGameState->GetRoundNumber(), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu)));
+		break;
 	case EValorRoundPhase::Combat:
 	case EValorRoundPhase::RoundEnd: PhaseText = FString::Printf(TEXT("ROUND %d"), ValorGameState->GetRoundNumber()); break;
 	case EValorRoundPhase::SpikePlanted:

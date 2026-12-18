@@ -7,7 +7,9 @@
 enum class EValorHostMode : uint8
 {
 	Match,
-	Deathmatch
+	Deathmatch,
+	// 사격장(8-6): 경기 모드 ?Range=1(끝나지 않는 구매 단계, 봇 과녁).
+	Range
 };
 
 // 메인 메뉴 입력 칸.

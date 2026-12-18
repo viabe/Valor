@@ -63,6 +63,7 @@ void AValorGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AValorGameState, SurrenderedTeam);
 	DOREPLIFETIME(AValorGameState, DisconnectedPlayers);
 	DOREPLIFETIME(AValorGameState, RoundHistory);
+	DOREPLIFETIME(AValorGameState, bPracticeRange);
 	DOREPLIFETIME(AValorGameState, MatchMvpName);
 	DOREPLIFETIME(AValorGameState, TeamMvpName);
 }

@@ -41,6 +41,7 @@
 | `?AfkSeconds=90` | 잠수 감지(8-2): 라운드 중 이만큼 입력이 없으면 내보냄. 기본 0(끔) |
 | `?game=DM` | 데스매치(바로 시작·부활) |
 | 그 외 | `?BuyTime=` `?RoundTime=` `?SelectTime=` 등 기존 경기 옵션 |
+| `?Range=1?Bots=N` | 사격장(8-6, Match.md 15절): 끝나지 않는 구매 단계, 과녁 봇 N(기본 3) |
 
 - 대기실 화면: 위 가운데 `WAITING FOR PLAYERS` 아래 `LOBBY | 1 / 2 PLAYERS | WAITING FOR PLAYERS TO JOIN`. 다 모이면 시간이 카운트다운이 되고 `MATCH STARTS SOON`.
 - 팀 바꾸기(7-7): 대기실에서 설정 창(F10/Esc) 위의 `SWITCH TEAM`(콘솔 `ValorSwitchTeam`)으로 상대 팀으로 옮긴다. 새 팀 스폰에 다시 서고, 결과는 채팅 창에 `YOU JOINED TEAM B`.

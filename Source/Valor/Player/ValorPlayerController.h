@@ -8,6 +8,7 @@
 #include "Settings/ValorKeyBindingTypes.h"
 #include "ValorMatchTypes.h"
 #include "Social/ValorChatTypes.h"
+#include "ValorRangeTypes.h"
 #include "ValorPlayerController.generated.h"
 
 class AValorWeaponBase;
@@ -141,6 +142,8 @@ public:
 
 	// 마지막 키 바꾸기 결과(설정 창 아래에 보인다. 예: "JUMP = V  (MELEE MOVED TO SPACE)").
 	FString KeyBindMessage;
+
+	FValorRangeStats RangeStats;
 
 	void BeginKeyCapture(EValorKeyAction Action);
 	void CancelKeyCapture();
@@ -355,6 +358,12 @@ public:
 
 	UFUNCTION(Exec)
 	void ValorSettings();
+	// 사격장(8-6): 내 명중 기록(서버 명중 확인으로 센다, 로컬). ValorRangeReset으로 지운다. 사격장 HUD가 읽는다.
+	const FValorRangeStats& GetRangeStats() const { return RangeStats; }
+
+	UFUNCTION(Exec)
+	void ValorRangeReset();
+
 
 	// ValorBindKey Jump V: 키 바꾸기(동작 이름은 Settings.md, 키 이름은 엔진 키 이름: SpaceBar, LeftMouseButton, MouseScrollUp, One...).
 	// ValorResetKeys: 모든 키를 기본으로. ValorKeys: 지금 키 목록을 콘솔에 쓴다.

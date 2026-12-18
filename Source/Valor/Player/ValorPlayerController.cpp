@@ -406,6 +406,7 @@ void AValorPlayerController::ClientNotifyHitConfirmed_Implementation(const FValo
 	if (Sound)
 	{
 		UGameplayStatics::PlaySound2D(this, Sound);
+	RangeStats.AddHit(HitConfirm.Damage, HitConfirm.HitZone, HitConfirm.bKilled);
 	}
 }
 
@@ -674,6 +675,12 @@ void AValorPlayerController::ValorCrosshairExport()
 	FPlatformApplicationMisc::ClipboardCopy(*Code);
 	ClientMessage(FString::Printf(TEXT("Crosshair code (copied): %s"), *Code));
 }
+void AValorPlayerController::ValorRangeReset()
+{
+	RangeStats.Reset();
+	ClientMessage(TEXT("Range stats reset."));
+}
+
 
 void AValorPlayerController::ValorSettings()
 {

@@ -87,6 +87,7 @@ void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Option
 	};
 	ReadSeconds(TEXT("PreMatchTime"), PreMatchDelaySeconds);
 	bLobby = UGameplayStatics::HasOption(Options, TEXT("Lobby"));
+	InitRangeOptions(Options);
 	if (UGameplayStatics::HasOption(Options, TEXT("MinPlayers")))
 	{
 		LobbyMinPlayers = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("MinPlayers"), LobbyMinPlayers), 1, 10);
@@ -131,6 +132,13 @@ void AValorMatchGameMode::InitGameState()
 		ValorGameState->SetRoundPhase(EValorRoundPhase::WaitingToStart, 0.0f);
 		ValorGameState->SetAgentRoster(AvailableAgents);
 		ValorGameState->SetLobbyMinPlayers(bLobby ? LobbyMinPlayers : 0);
+		// 사격장(8-6): 구매 단계에도 움직이고 쏜다.
+		ValorGameState->SetPracticeRange(bPracticeRange);
+		if (bPracticeRange)
+		{
+			ValorGameState->SetFreezeDuringBuyPhase(false);
+			ValorGameState->SetBlockFireDuringBuyPhase(false);
+		}
 	}
 }
 
@@ -204,7 +212,8 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 	AValorCharacter* AbandonedPawn = bRestored ? TakeAbandonedPawn(PlayerState->GetUniqueId()) : nullptr;
 	if (!bRestored)
 	{
-		const EValorTeam NewTeam = PickTeamForNewPlayer(CountTeamSlots(EValorTeam::TeamA), CountTeamSlots(EValorTeam::TeamB));
+		// 사격장(8-6): 사람은 모두 A 팀(봇이 B 팀 과녁).
+		const EValorTeam NewTeam = bPracticeRange ? EValorTeam::TeamA : PickTeamForNewPlayer(CountTeamSlots(EValorTeam::TeamA), CountTeamSlots(EValorTeam::TeamB));
 		PlayerState->SetTeam(NewTeam);
 		PlayerState->SetCredits(RoundNumber > 0 && ValorMatchRules::IsOvertimeRound(RoundNumber, RoundsPerHalf) ? OvertimeCredits : ValorMatchEconomy::GetEconomyResetCredits(GetValorGameState(), StartingCredits));
 		EnsureAgent(*PlayerState);
@@ -382,6 +391,11 @@ void AValorMatchGameMode::HandlePawnLeavingGame(AController& Leaving)
 
 bool AValorMatchGameMode::TryAbandonPawn(AController& Leaving)
 {
+	// 사격장(8-6)은 늘 구매 단계라 남긴 캐릭터가 치워지지 않는다. 남기지 않는다.
+	if (bPracticeRange)
+	{
+		return false;
+	}
 	AValorPlayerState* PlayerState = Leaving.GetPlayerState<AValorPlayerState>();
 	AValorCharacter* Character = Cast<AValorCharacter>(Leaving.GetPawn());
 	const UWorld* World = GetWorld();
@@ -1022,7 +1036,11 @@ void AValorMatchGameMode::HandlePhaseTimerExpired()
 	switch (CurrentPhase)
 	{
 	case EValorRoundPhase::WaitingToStart:
-		if (bUseAgentSelect)
+		if (bPracticeRange)
+		{
+			BeginRange();
+		}
+		else if (bUseAgentSelect)
 		{
 			BeginAgentSelect();
 		}
@@ -1365,6 +1383,13 @@ void AValorMatchGameMode::ResetMatch()
 
 void AValorMatchGameMode::OnCharacterKilled(AValorCharacter* Victim, AController* VictimController, AValorPlayerState* VictimState, AValorPlayerState* KillerState, bool bSelfKill)
 {
+	// 사격장(8-6): 보상·전멸 없이 잠시 뒤 다시 시작.
+	if (bPracticeRange)
+	{
+		HandleRangeDeath(VictimController);
+		return;
+	}
+
 	// 적 처치 보상 200. 아군 사격은 막혀 있지만 규칙상으로도 아군·자기 처치는 보상하지 않는다.
 	if (KillerState && VictimState && !bSelfKill && KillerState->GetTeam() != EValorTeam::None && KillerState->GetTeam() != VictimState->GetTeam())
 	{

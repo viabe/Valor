@@ -309,6 +309,17 @@ private:
 	void GatherSummaryPlayers(TArray<AValorPlayerState*>& OutPlayers) const;
 	TMap<TWeakObjectPtr<AValorPlayerState>, int32> RoundStartCombatScores;
 
+	// 사격장(8-6, ValorMatchGameModeRange.cpp): ?Range=1이면 요원 선택·라운드 없이 끝나지 않는 구매 단계.
+	// 크레딧 9000 유지, 스킬·궁극기 채움, 죽으면 2초 뒤 다시, 봇 ?Bots=N(기본 3, 상대 팀).
+	void InitRangeOptions(const FString& Options);
+	void BeginRange();
+	void RefillRange();
+	void HandleRangeDeath(AController* VictimController);
+	void RespawnInRange(TWeakObjectPtr<AController> Controller);
+	bool bPracticeRange = false;
+	int32 RangeBotCount = 3;
+	FTimerHandle RangeRefillTimerHandle;
+
 	bool IsRoundLive() const { return CurrentPhase == EValorRoundPhase::Combat || CurrentPhase == EValorRoundPhase::SpikePlanted; }
 
 	// 스킬: 요원 지정(없으면 기본 요원), 라운드 시작 충전, 궁극기 포인트, 캐릭터에 스킬 부여.

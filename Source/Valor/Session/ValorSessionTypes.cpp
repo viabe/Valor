@@ -1,5 +1,7 @@
 #include "Session/ValorSessionTypes.h"
 
+#include "ValorRangeTypes.h"
+
 namespace ValorSession
 {
 	FString BuildServerURL(EValorHostMode Mode, int32 MinPlayers)
@@ -7,6 +9,10 @@ namespace ValorSession
 		if (Mode == EValorHostMode::Deathmatch)
 		{
 			return FString::Printf(TEXT("%s?game=DM"), ServerMap);
+		}
+		if (Mode == EValorHostMode::Range)
+		{
+			return FString::Printf(TEXT("%s?Range=1?Bots=%d"), ServerMap, ValorRangeRules::DefaultBots);
 		}
 		return FString::Printf(TEXT("%s?Lobby=1?MinPlayers=%d"), ServerMap, FMath::Clamp(MinPlayers, 1, 10));
 	}

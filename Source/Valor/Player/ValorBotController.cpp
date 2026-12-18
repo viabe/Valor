@@ -611,7 +611,8 @@ bool AValorBotController::IsEngagementAllowedByMatch() const
 	// 구매·요원 선택 단계에는 스폰에 있고(장벽에 몸을 비비지 않게) 쏘지 않는다.
 	const UWorld* World = GetWorld();
 	const AValorGameState* GameState = World ? World->GetGameState<AValorGameState>() : nullptr;
-	if (!GameState || !GameState->UsesRounds())
+	// 사격장(8-6)은 늘 구매 단계지만 싸워도 된다(Fight·Hunt 봇 연습).
+	if (!GameState || !GameState->UsesRounds() || GameState->IsPracticeRange())
 	{
 		return true;
 	}

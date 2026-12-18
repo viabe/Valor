@@ -187,3 +187,20 @@
 - 같은 점수면 처치 많은 쪽 → 죽음 적은 쪽 → 이름 순. 0점은 MVP가 아니다.
 - 서버: 라운드 시작에 사람마다 전투 점수를 적어 두고(`AValorMatchGameMode::SnapshotRoundStartScores`), 라운드 끝에 기록 한 칸(`FValorRoundRecord`: 승리 팀·이유·공격 팀·MVP 이름)을 GameState에 쌓아 복제한다. 이름으로 두어 나간 사람도 남는다. 대기실로 돌아가거나 새 경기를 시작하면 지운다. 규칙은 `ValorMatchSummary.h`, 서버 쪽은 `ValorMatchGameModeSummary.cpp`.
 - 확인: 단위 테스트 `Valor.Match.Summary`, 도구 `Valor.Tools.MatchSummary.Server/ClientA/ClientB`(NetTools.md).
+
+## 15. 사격장(8-6)
+
+혼자(또는 여럿이) 총·스킬을 연습하는 모드다. 경기 모드에 `?Range=1`을 붙인다: `/Game/Maps/ThridPersonExampleMap?Range=1?Bots=3`. 메인 메뉴 LOCAL SERVER의 `RANGE`가 이 주소로 데디 서버를 띄우고 들어간다.
+
+| 규칙 | 내용 |
+|---|---|
+| 단계 | 요원 선택·라운드 없이 끝나지 않는 구매 단계(시간 없음). 상점(B)이 늘 열리고, 움직이고 쏠 수 있다. 스파이크·라운드 끝·항복 투표 없음 |
+| 팀 | 사람은 모두 A 팀, 봇은 B 팀(맞은편 스폰). `?Bots=N`(기본 3, 0~10). `ValorAddBot`·`ValorBotMode Strafe/Fight/Hunt`·`ValorBotSkill`(Bots.md)이 그대로 된다. 사격장에서는 봇이 구매 단계에도 싸운다 |
+| 크레딧·스킬 | 0.5초마다 크레딧 9000, 스킬은 칸마다 최대, 궁극기는 다 모은 상태로 채운다 |
+| 죽으면 | 처치 보상·전멸 판정 없이 2초 뒤 팀 스폰에서 다시(사람·봇 모두, 장비는 새로 산다). 나간 사람의 캐릭터를 남기지 않는다(8-1) |
+| 화면 | 위 상태 줄 `PRACTICE RANGE | SHOP (B)`, 왼쪽 가운데 내 명중 기록: 맞힌 수·머리 비율·몸·다리, 마지막 피해(부위)·합·처치. 서버 명중 확인으로 센다. 콘솔 `ValorRangeReset`으로 지운다 |
+
+- 첫 사람이 들어오고 1초 뒤 시작(`?PreMatchTime=`). 모두 나가면 처음으로 돌아가고, 다음 사람이 오면 다시 시작한다.
+- 과녁 액터(움직이는 판 등)는 없다. 봇이 과녁이다(Idle 가만히, Strafe 좌우 무빙, Fight 반격).
+- 구조: 규칙 `ValorRangeTypes.h`(크레딧·다시 시작 시간·봇 수·명중 기록), 서버 `ValorMatchGameModeRange.cpp`(시작·채우기·다시 시작), 화면 `UI/ValorHUDRange.cpp`.
+- 확인: 단위 테스트 `Valor.Match.Range`, 도구 `Valor.Tools.RangeNet.Server/ClientA/ClientB`(NetTools.md).

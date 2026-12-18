@@ -29,6 +29,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `Surrender` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=5?SelectTime=2?BuyTime=20?RoundTime=60?RoundEndTime=1?MatchEndTime=3?WinRounds=3?SurrenderRound=2?SurrenderVoteTime=6` |
 | `MatchSummary` | `/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2?LobbyCountdown=2?SelectTime=2?BuyTime=1?RoundTime=30?RoundEndTime=2?MatchEndTime=4?WinRounds=2` |
 
+| `RangeNet` | `/Game/Maps/ThridPersonExampleMap?Range=1?Bots=2` |
 - 스크립트는 서버가 포트를 열면 A를, A가 서버에 들어가면 B를 띄운다(로그를 보고 기다린다). 셋이 끝나면 각자의 결과와 도구 로그 줄을 보여 주고, 셋 다 통과하면 종료 코드 0.
 - 한 번에 2~3분 걸린다. 창 둘이 뜬다(가상 그림자·Lumen은 끔).
 - 로그: `Saved/Logs/<도구>Server.log`, `<도구>ClientA.log`, `<도구>ClientB.log`.
@@ -52,6 +53,7 @@ Scripts/RunDediTool.sh <도구> "<서버 맵 URL>"
 | `MatchSummary`(Match.md 14절) | 교전 시작에 전투 점수를 주고(1라운드 A 50·B 300, 2라운드 A 250·B 200) A를 죽여 B 팀 2:0. 라운드 기록 2칸(B 팀 승, 전멸), 라운드 MVP NetB → NetA, 경기 MVP NetB, 팀 MVP NetA. 대기실에서 지움 | 1라운드 끝 `ROUND MVP NetB` 캡처, 결과 화면(점수판 라운드 줄·MVP 표시) 캡처, 대기실에서 지워진 것 확인 → 나감 | A와 같음. 캡처 `Saved/MatchSummary` |
 | `DediNet`(Menu.md) | 대기실 1/2 → 2/2 카운트다운 → 시작, 받은 이름, A에게만 보내기를 멈춤(죽은 서버 흉내), 정상 종료 | 연결 경고 → 20초 뒤 `TIMED OUT`으로 메뉴 | 나갔다 다시 참가, 정상 종료 시 바로 `LOST`로 메뉴 |
 
+| `RangeNet`(Match.md 15절) | 끝나지 않는 구매 단계(시간 없음), 사람 둘 A 팀, B 팀 봇 둘, 스파이크 없음, 크레딧 9000. A가 산 뒤 다시 9000. 봇을 죽이면 2초 뒤 다시, A를 죽이면 2초 뒤 다시(단계 그대로) | 밴달을 사서 가장 가까운 봇을 겨눠 한 발씩 → 명중 기록(캡처 `Saved/RangeNet`) → 죽었다 다시 시작되면 나감 | 사격장 표시 확인 → A가 나가면 나감 |
 ## 새 도구 만들기
 
 - `Source/Valor/Tests/ValorNetToolCommon.h`: 역할(`ERole::Server/ClientA/ClientB`), 이름으로 PlayerState·캐릭터 찾기, 클라 참가·이름 바꾸기(`FClientJoin`).

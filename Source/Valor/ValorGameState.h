@@ -178,6 +178,10 @@ public:
 	void SetMatchMvps(const FString& MatchMvp, const FString& TeamMvp);
 	void ClearMatchSummary();
 
+	// 사격장(8-6): 끝나지 않는 구매 단계(크레딧 무제한, 죽으면 2초 뒤 다시). HUD·봇이 본다.
+	bool IsPracticeRange() const { return bPracticeRange; }
+	void SetPracticeRange(bool bNewRange) { bPracticeRange = bNewRange; ForceNetUpdate(); }
+
 	// 이번 단계 남은 시간(초). 시간 제한이 없으면 -1.
 	float GetPhaseTimeRemaining() const;
 
@@ -273,6 +277,9 @@ protected:
 	// 라운드 기록(8-4). 연장까지 많아야 수십 칸이라 배열째 복제한다.
 	UPROPERTY(Replicated)
 	TArray<FValorRoundRecord> RoundHistory;
+
+	UPROPERTY(Replicated)
+	bool bPracticeRange = false;
 
 	// 경기 MVP(이긴 팀에서 전투 점수 1등)와 팀 MVP(진 팀 1등). 경기 끝에 정한다.
 	UPROPERTY(Replicated)

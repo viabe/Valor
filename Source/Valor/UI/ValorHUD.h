@@ -177,6 +177,9 @@ private:
 	void DrawChat(float UIScale);
 	void DrawPings(float UIScale);
 
+	// 사격장(8-6): 왼쪽 가운데 내 명중 기록(맞힌 수·머리 비율·마지막 피해). ValorHUDRange.cpp.
+	void DrawRangeStats(float UIScale);
+
 	// 서버 응답이 끊기면(서버가 죽음, 네트워크 문제) 화면 가운데 경고와 끊김까지 남은 시간.
 	void DrawConnectionWarning(float CenterX, float CenterY, float UIScale);
 
