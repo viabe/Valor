@@ -12,7 +12,7 @@ bool FValorKeyBindingRulesTest::RunTest(const FString& Parameters)
 
 	// 기본: 키 바꾸기 전에 쓰던 키와 같고, 겹치지 않고, 모두 묶을 수 있다.
 	const TArray<FKey> Defaults = ResolveKeyTable(FValorKeyBindings());
-	TestEqual(TEXT("표 크기 = 동작 수"), Defaults.Num(), NumActions);
+	TestEqual(TEXT("표 크기 = 동작 수 × 칸 2"), Defaults.Num(), TableSize);
 	TestEqual(TEXT("기본 점프 = Space"), KeyOf(Defaults, EValorKeyAction::Jump), EKeys::SpaceBar);
 	TestEqual(TEXT("기본 조준 = 우클릭"), KeyOf(Defaults, EValorKeyAction::AimDownSights), EKeys::RightMouseButton);
 	TestEqual(TEXT("기본 다음 무기 = 휠 아래"), KeyOf(Defaults, EValorKeyAction::NextWeapon), EKeys::MouseScrollDown);
@@ -108,6 +108,40 @@ bool FValorKeyBindingRulesTest::RunTest(const FString& Parameters)
 		FValorKeyBindings Cleared;
 		Cleared.Overrides = {Entry(TEXT("Scoreboard"), nullptr)};
 		TestFalse(TEXT("None → 키 없음"), KeyOf(ResolveKeyTable(Cleared), EValorKeyAction::Scoreboard).IsValid());
+	}
+
+	// 보조 키(9-2).
+	{
+		auto Second = [](const TArray<FKey>& InTable, EValorKeyAction InAction) { return InTable[GetTableIndex(InAction, 1)]; };
+		TestFalse(TEXT("기본 보조 키 없음"), Second(Defaults, EValorKeyAction::Jump).IsValid());
+		TArray<FKey> SecondTable = Defaults;
+		EValorKeyAction SecondSwapped = EValorKeyAction::Count;
+		int32 SwappedSlot = -1;
+		TestTrue(TEXT("점프 보조 = 휠 아래"), AssignKey(SecondTable, EValorKeyAction::Jump, 1, EKeys::MouseScrollDown, SecondSwapped, SwappedSlot));
+		TestEqual(TEXT("점프 보조"), Second(SecondTable, EValorKeyAction::Jump), EKeys::MouseScrollDown);
+		TestEqual(TEXT("점프 기본 그대로"), KeyOf(SecondTable, EValorKeyAction::Jump), EKeys::SpaceBar);
+		TestTrue(TEXT("휠 아래를 쓰던 다음 무기가 바뀜"), SecondSwapped == EValorKeyAction::NextWeapon && SwappedSlot == 0);
+		TestFalse(TEXT("다음 무기는 점프 보조의 예전 키(없음)"), KeyOf(SecondTable, EValorKeyAction::NextWeapon).IsValid());
+
+		TestTrue(TEXT("앉기 보조 = C"), AssignKey(SecondTable, EValorKeyAction::Crouch, 1, EKeys::V, SecondSwapped, SwappedSlot));
+		const FValorKeyBindings SecondSaved = MakeBindings(SecondTable);
+		TestEqual(TEXT("보조 키 저장 2줄"), SecondSaved.Secondary.Num(), 2);
+		TestTrue(TEXT("저장 → 표 같음(보조 포함)"), ResolveKeyTable(SecondSaved) == SecondTable);
+
+		ClearKey(SecondTable, EValorKeyAction::Jump, 1);
+		TestFalse(TEXT("비우기"), Second(SecondTable, EValorKeyAction::Jump).IsValid());
+		TestEqual(TEXT("비우면 저장 1줄"), MakeBindings(SecondTable).Secondary.Num(), 1);
+
+		// 깨진 보조 키: 기본 키 칸과 겹침·묶을 수 없는 키·모르는 동작은 뺀다.
+		FValorKeyBindings SecondBroken;
+		SecondBroken.Overrides = {Entry(TEXT("Jump"), TEXT("V"))};
+		SecondBroken.Secondary = {Entry(TEXT("Crouch"), TEXT("V")), Entry(TEXT("Walk"), TEXT("Escape")), Entry(TEXT("Nope"), TEXT("K")), Entry(TEXT("Reload"), TEXT("K"))};
+		const TArray<FKey> SecondResolved = ResolveKeyTable(SecondBroken);
+		TestEqual(TEXT("겹치면 기본 칸 우선"), KeyOf(SecondResolved, EValorKeyAction::Jump), EKeys::V);
+		TestFalse(TEXT("겹친 보조는 뺌"), Second(SecondResolved, EValorKeyAction::Crouch).IsValid());
+		TestFalse(TEXT("Esc 보조는 뺌"), Second(SecondResolved, EValorKeyAction::Walk).IsValid());
+		TestEqual(TEXT("맞는 보조는 씀"), Second(SecondResolved, EValorKeyAction::Reload), EKeys::K);
+		TestTrue(TEXT("Backspace = 비우기 키"), IsClearKey(EKeys::BackSpace));
 	}
 
 	// 화면 이름.

@@ -139,13 +139,15 @@ public:
 	// 설정 창 KEYS 탭(7-5): 키를 기다리는 동작(Count면 기다리지 않음). 다음에 누른 키(마우스 버튼·휠 포함)를 묶는다.
 	// Esc는 취소(창은 닫히지 않는다). 탭을 바꾸거나 창을 닫으면 취소된다. HUD가 클릭으로 시작하고, 키는 InputKey가 받는다.
 	EValorKeyAction KeyCaptureAction = EValorKeyAction::Count;
+	// 기다리는 칸(9-2): 0 기본 키, 1 보조 키. 기다리는 중 Backspace는 그 칸을 비운다.
+	int32 KeyCaptureSlot = 0;
 
 	// 마지막 키 바꾸기 결과(설정 창 아래에 보인다. 예: "JUMP = V  (MELEE MOVED TO SPACE)").
 	FString KeyBindMessage;
 
 	FValorRangeStats RangeStats;
 
-	void BeginKeyCapture(EValorKeyAction Action);
+	void BeginKeyCapture(EValorKeyAction Action, int32 Slot = 0);
 	void CancelKeyCapture();
 
 	// === 채팅·핑(7-4, ValorPlayerControllerChat.cpp) ===
@@ -384,6 +386,10 @@ public:
 	// ValorResetKeys: 모든 키를 기본으로. ValorKeys: 지금 키 목록을 콘솔에 쓴다.
 	UFUNCTION(Exec)
 	void ValorBindKey(const FString& ActionName, const FString& KeyName);
+
+	// ValorBindKey2 Jump MouseScrollDown: 보조 키(9-2). 키 이름 None이면 보조 키를 비운다.
+	UFUNCTION(Exec)
+	void ValorBindKey2(const FString& ActionName, const FString& KeyName);
 
 	UFUNCTION(Exec)
 	void ValorResetKeys();

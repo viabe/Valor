@@ -26,7 +26,8 @@
 //  3) 무기 슬롯 컨텍스트: 근접 → N. 실제 N으로 칼을 든다, 3은 아무것도 안 한다.
 //  4) 설정 창(F10) KEYS 탭: 재장전 칸 클릭 → K 누름 → 재장전 = K. 다시 클릭 → Esc는 취소(창은 열린 채).
 //     사격 칸 → 휠 위: 이전 무기와 서로 바뀐다(이전 무기 = LMB). 탭 캡처(Saved/KeyBindingFlow/Settings_Keys.png).
-//     RESET TAB → 모두 기본. Esc로 창 닫기.
+//     보조 칸(9-2): 콘솔 ValorBindKey2 Jump J → 실제 J로 점프. 재장전 보조 칸 클릭 → L, 다시 → Backspace로 비움(캡처에는 L이 보인다).
+//     RESET TAB → 모두 기본(보조 키 없음). Esc로 창 닫기.
 //  끝나면(실패해도) 처음 키 설정으로 되돌려 저장한다. 로그는 KEYS로 시작한다.
 // 실행:
 //   UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=DM" -game -windowed -ResX=1280 -ResY=720
@@ -186,6 +187,33 @@ namespace ValorKeyBindingFlowTool
 			case 4:
 				Test->TestTrue(TEXT("KEYS V로 점프"), Movement->IsFalling());
 				PressKey(*Controller, EKeys::V, IE_Released);
+				Step = 30;
+				Wait(1.2);
+				return false;
+
+			case 30:
+				if (Movement->IsFalling())
+				{
+					return false;
+				}
+				// 2-1) 보조 키(9-2): 점프 보조 = J. 사본에 V 줄과 J 줄(같은 점프 줄을 베낌).
+				Controller->ValorBindKey2(TEXT("Jump"), TEXT("J"));
+				Test->TestEqual(TEXT("KEYS 점프 보조 = J"), Settings.GetKey(EValorKeyAction::Jump, 1), EKeys::J);
+				Test->TestEqual(TEXT("KEYS 사본에 V 줄 그대로"), CountMappings(Router->GetPlayerMappingContext(), nullptr, EKeys::V), 1);
+				Test->TestEqual(TEXT("KEYS 사본에 J 줄"), CountMappings(Router->GetPlayerMappingContext(), nullptr, EKeys::J), 1);
+				Step = 31;
+				Wait(0.1);
+				return false;
+
+			case 31:
+				PressKey(*Controller, EKeys::J, IE_Pressed);
+				Step = 32;
+				Wait(0.15);
+				return false;
+
+			case 32:
+				Test->TestTrue(TEXT("KEYS 보조 키 J로 점프"), Movement->IsFalling());
+				PressKey(*Controller, EKeys::J, IE_Released);
 				Step = 5;
 				Wait(1.2);
 				return false;
@@ -246,6 +274,22 @@ namespace ValorKeyBindingFlowTool
 				Test->TestTrue(TEXT("KEYS Esc로 취소해도 창은 열려 있다"), Controller->IsSettingsOpen());
 				Test->TestEqual(TEXT("KEYS 취소하면 재장전 그대로 K"), Settings.GetKey(EValorKeyAction::Reload), EKeys::K);
 
+				// 보조 칸(9-2): 재장전 보조 = L, 다시 눌러 Backspace = 비움.
+				HUD->NotifyHitBoxClick(TEXT("Set_Key2_Reload"));
+				Test->TestTrue(TEXT("KEYS 재장전 보조 칸이 키를 기다린다"), Controller->KeyCaptureAction == EValorKeyAction::Reload && Controller->KeyCaptureSlot == 1);
+				PressKey(*Controller, EKeys::L, IE_Pressed);
+				PressKey(*Controller, EKeys::L, IE_Released);
+				Test->TestEqual(TEXT("KEYS 재장전 보조 = L"), Settings.GetKey(EValorKeyAction::Reload, 1), EKeys::L);
+				Test->TestEqual(TEXT("KEYS 재장전 기본은 그대로 K"), Settings.GetKey(EValorKeyAction::Reload), EKeys::K);
+				HUD->NotifyHitBoxClick(TEXT("Set_Key2_Reload"));
+				PressKey(*Controller, EKeys::BackSpace, IE_Pressed);
+				PressKey(*Controller, EKeys::BackSpace, IE_Released);
+				Test->TestFalse(TEXT("KEYS Backspace로 보조 비움"), Settings.GetKey(EValorKeyAction::Reload, 1).IsValid());
+				Test->AddInfo(FString::Printf(TEXT("KEYS clear message=\"%s\""), *Controller->KeyBindMessage));
+				HUD->NotifyHitBoxClick(TEXT("Set_Key2_Reload"));
+				PressKey(*Controller, EKeys::L, IE_Pressed);
+				PressKey(*Controller, EKeys::L, IE_Released);
+
 				// 쓰고 있는 키 → 서로 바꿈.
 				HUD->NotifyHitBoxClick(TEXT("Set_Key_Fire"));
 				PressKey(*Controller, EKeys::MouseScrollUp, IE_Pressed);
@@ -276,7 +320,7 @@ namespace ValorKeyBindingFlowTool
 				for (int32 Index = 0; Index < ValorKeyBindingRules::NumActions; ++Index)
 				{
 					const EValorKeyAction Action = static_cast<EValorKeyAction>(Index);
-					bAllDefault &= Settings.GetKey(Action) == ValorKeyBindingRules::GetDefaultKey(Action);
+					bAllDefault &= Settings.GetKey(Action) == ValorKeyBindingRules::GetDefaultKey(Action) && !Settings.GetKey(Action, 1).IsValid();
 				}
 				Test->TestTrue(TEXT("KEYS RESET TAB → 모두 기본"), bAllDefault);
 				Test->TestEqual(TEXT("KEYS 초기화 후 사본에 Space 다시"), CountMappings(Router->GetPlayerMappingContext(), nullptr, EKeys::SpaceBar), 1);

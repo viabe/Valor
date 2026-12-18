@@ -264,6 +264,7 @@ void UValorInputRouterComponent::RebuildPlayerMappingContext()
 	for (const FEnhancedActionKeyMapping& Source : SourcePlayerMappingContext->GetMappings())
 	{
 		FKey Key = Source.Key;
+		FKey SecondaryKey;
 		for (int32 Index = 0; Index < ValorKeyBindingRules::NumActions; ++Index)
 		{
 			const EValorKeyAction Action = static_cast<EValorKeyAction>(Index);
@@ -271,17 +272,22 @@ void UValorInputRouterComponent::RebuildPlayerMappingContext()
 				&& Source.Key == ValorKeyBindingRules::GetDefaultKey(Action))
 			{
 				Key = Settings.GetKey(Action);
+				SecondaryKey = Settings.GetKey(Action, 1);
 				bFound[Index] = true;
 				break;
 			}
 		}
-		if (!Key.IsValid())
+		// 기본 키 줄과 보조 키 줄(9-2). 보조 키 줄은 원본 줄을 그대로 베낀다(이동 줄의 방향 바꾸기 등이 같이 간다).
+		for (const FKey& MappedKey : {Key, SecondaryKey})
 		{
-			continue;
+			if (!MappedKey.IsValid())
+			{
+				continue;
+			}
+			FEnhancedActionKeyMapping& Copy = PlayerMappingContext->MapKey(Source.Action, MappedKey);
+			Copy = Source;
+			Copy.Key = MappedKey;
 		}
-		FEnhancedActionKeyMapping& Copy = PlayerMappingContext->MapKey(Source.Action, Key);
-		Copy = Source;
-		Copy.Key = Key;
 	}
 
 	// 원본 에셋에 기본 키 줄이 없으면(에셋을 고쳤으면) 그 동작은 키를 바꿀 수 없다. 로그로 알린다.
@@ -307,10 +313,13 @@ void UValorInputRouterComponent::RebuildWeaponSlotMappingContext()
 	const UValorUserSettings& Settings = UValorUserSettings::Get();
 	for (int32 Index = static_cast<int32>(EValorKeyAction::EquipPrimary); Index <= static_cast<int32>(EValorKeyAction::BuyMenu); ++Index)
 	{
-		const FKey Key = Settings.GetKey(static_cast<EValorKeyAction>(Index));
-		if (KeyActionTable.IsValidIndex(Index) && KeyActionTable[Index] && Key.IsValid())
+		for (int32 Slot = 0; Slot < ValorKeyBindingRules::NumSlots; ++Slot)
 		{
-			WeaponSlotMappingContext->MapKey(KeyActionTable[Index], Key);
+			const FKey Key = Settings.GetKey(static_cast<EValorKeyAction>(Index), Slot);
+			if (KeyActionTable.IsValidIndex(Index) && KeyActionTable[Index] && Key.IsValid())
+			{
+				WeaponSlotMappingContext->MapKey(KeyActionTable[Index], Key);
+			}
 		}
 	}
 

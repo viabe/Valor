@@ -250,14 +250,25 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 		}
 
 		const EValorKeyAction Action = KeyCaptureAction;
+		const int32 Slot = KeyCaptureSlot;
+		const TCHAR* SlotLabel = Slot == 0 ? TEXT("") : TEXT(" (2ND)");
 		EValorKeyAction Swapped = EValorKeyAction::Count;
-		if (UValorUserSettings::Get().SetKey(Action, Params.Key, Swapped))
+		int32 SwappedSlot = 0;
+		// 보조 키(9-2): Backspace는 그 칸을 비운다.
+		if (ValorKeyBindingRules::IsClearKey(Params.Key))
+		{
+			UValorUserSettings::Get().ClearKey(Action, Slot);
+			KeyBindMessage = FString::Printf(TEXT("%s%s CLEARED"), ValorKeyBindingRules::GetActionLabel(Action), SlotLabel);
+			KeyCaptureAction = EValorKeyAction::Count;
+		}
+		else if (UValorUserSettings::Get().SetKey(Action, Slot, Params.Key, Swapped, SwappedSlot))
 		{
 			const UValorUserSettings& Settings = UValorUserSettings::Get();
-			KeyBindMessage = FString::Printf(TEXT("%s = %s"), ValorKeyBindingRules::GetActionLabel(Action), *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Action)));
+			KeyBindMessage = FString::Printf(TEXT("%s%s = %s"), ValorKeyBindingRules::GetActionLabel(Action), SlotLabel, *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Action, Slot)));
 			if (Swapped != EValorKeyAction::Count)
 			{
-				KeyBindMessage += FString::Printf(TEXT("   (%s MOVED TO %s)"), ValorKeyBindingRules::GetActionLabel(Swapped), *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Swapped)));
+				KeyBindMessage += FString::Printf(TEXT("   (%s%s MOVED TO %s)"), ValorKeyBindingRules::GetActionLabel(Swapped), SwappedSlot == 0 ? TEXT("") : TEXT(" (2ND)"),
+					*ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Swapped, SwappedSlot)));
 			}
 			KeyCaptureAction = EValorKeyAction::Count;
 		}
@@ -293,7 +304,7 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 	}
 	// 핑 키(마우스 버튼에 묶을 수도 있다). 메뉴가 열려 있으면 그 클릭·키를 쓴다.
 	if (IsLocalController() && !IsInMainMenu() && Params.Event == IE_Pressed && !bChatOpen && !IsGameplayMenuOpen() && !bAgentSelectOpen
-		&& Params.Key == UValorUserSettings::Get().GetKey(EValorKeyAction::Ping))
+		&& UValorUserSettings::Get().IsKeyFor(EValorKeyAction::Ping, Params.Key))
 	{
 		RequestPing();
 		return true;
@@ -538,11 +549,12 @@ void AValorPlayerController::SetSettingsOpen(bool bOpen)
 	RefreshCursorMode();
 }
 
-void AValorPlayerController::BeginKeyCapture(EValorKeyAction Action)
+void AValorPlayerController::BeginKeyCapture(EValorKeyAction Action, int32 Slot)
 {
 	if (bSettingsOpen && Action != EValorKeyAction::Count)
 	{
 		KeyCaptureAction = Action;
+		KeyCaptureSlot = FMath::Clamp(Slot, 0, ValorKeyBindingRules::NumSlots - 1);
 		KeyBindMessage.Reset();
 	}
 }
@@ -618,6 +630,37 @@ void AValorPlayerController::ValorBindKey(const FString& ActionName, const FStri
 	ClientMessage(Message);
 }
 
+void AValorPlayerController::ValorBindKey2(const FString& ActionName, const FString& KeyName)
+{
+	const EValorKeyAction Action = ValorKeyBindingRules::FindActionById(FName(*ActionName));
+	if (Action == EValorKeyAction::Count)
+	{
+		ClientMessage(FString::Printf(TEXT("Unknown action '%s'. Use ValorKeys to list actions."), *ActionName));
+		return;
+	}
+	UValorUserSettings& Settings = UValorUserSettings::Get();
+	if (KeyName.Equals(TEXT("None"), ESearchCase::IgnoreCase))
+	{
+		Settings.ClearKey(Action, 1);
+		ClientMessage(FString::Printf(TEXT("%s secondary cleared"), *ActionName));
+		return;
+	}
+	EValorKeyAction Swapped = EValorKeyAction::Count;
+	int32 SwappedSlot = 0;
+	if (!Settings.SetKey(Action, 1, FKey(FName(*KeyName)), Swapped, SwappedSlot))
+	{
+		ClientMessage(FString::Printf(TEXT("Cannot bind '%s' (unknown key, Esc/F10/~/Enter, mouse axis or gamepad)."), *KeyName));
+		return;
+	}
+	FString Message = FString::Printf(TEXT("%s (2nd) = %s"), *ActionName, *Settings.GetKey(Action, 1).ToString());
+	if (Swapped != EValorKeyAction::Count)
+	{
+		Message += FString::Printf(TEXT(" (%s%s moved to %s)"), *ValorKeyBindingRules::GetActionId(Swapped).ToString(), SwappedSlot == 0 ? TEXT("") : TEXT(" 2nd"),
+			*Settings.GetKey(Swapped, SwappedSlot).ToString());
+	}
+	ClientMessage(Message);
+}
+
 void AValorPlayerController::ValorResetKeys()
 {
 	UValorUserSettings& Settings = UValorUserSettings::Get();
@@ -632,7 +675,9 @@ void AValorPlayerController::ValorKeys()
 	for (int32 Index = 0; Index < ValorKeyBindingRules::NumActions; ++Index)
 	{
 		const EValorKeyAction Action = static_cast<EValorKeyAction>(Index);
-		ClientMessage(FString::Printf(TEXT("%s = %s"), *ValorKeyBindingRules::GetActionId(Action).ToString(), *Settings.GetKey(Action).ToString()));
+		const FKey Secondary = Settings.GetKey(Action, 1);
+		ClientMessage(FString::Printf(TEXT("%s = %s%s"), *ValorKeyBindingRules::GetActionId(Action).ToString(), *Settings.GetKey(Action).ToString(),
+			Secondary.IsValid() ? *FString::Printf(TEXT(" / %s"), *Secondary.ToString()) : TEXT("")));
 	}
 }
 

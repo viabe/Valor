@@ -556,14 +556,14 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		return true;
 	}
 
-	if (Target == TEXT("Key"))
+	if (Target == TEXT("Key") || Target == TEXT("Key2"))
 	{
 		// 키 버튼: 다음에 누른 키를 묶는다(컨트롤러 InputKey). 기다리는 중인 버튼을 다시 누르면... 그 클릭(LMB)이 키로 묶이므로
 		// 여기까지 오지 않는다. 그래서 취소는 Esc다.
 		const EValorKeyAction KeyAction = ValorKeyBindingRules::FindActionById(FName(*Action));
 		if (KeyAction != EValorKeyAction::Count)
 		{
-			ValorController->BeginKeyCapture(KeyAction);
+			ValorController->BeginKeyCapture(KeyAction, Target == TEXT("Key2") ? 1 : 0);
 		}
 		return true;
 	}
@@ -810,11 +810,15 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 			}
 			else if (Item.Type == EItemType::Key)
 			{
-				// 지금 키. 기다리는 중이면 강조하고 안내 글자.
-				const bool bCapturing = ValorController->KeyCaptureAction == Item.KeyAction;
-				const FString KeyText = bCapturing ? FString(TEXT("PRESS A KEY  (ESC: CANCEL)")) : ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Item.KeyAction));
-				DrawButton(ControlX, ControlY, ControlWidth, ControlHeight, KeyText, bCapturing,
-					FName(*FString::Printf(TEXT("Set_Key_%s"), *ValorKeyBindingRules::GetActionId(Item.KeyAction).ToString())));
+				// 지금 키 두 칸(기본 / 보조, 9-2). 기다리는 중이면 강조하고 안내 글자.
+				const float KeyWidth = (ControlWidth - (6.0f * S)) * 0.5f;
+				for (int32 Slot = 0; Slot < ValorKeyBindingRules::NumSlots; ++Slot)
+				{
+					const bool bCapturing = ValorController->KeyCaptureAction == Item.KeyAction && ValorController->KeyCaptureSlot == Slot;
+					const FString KeyText = bCapturing ? FString(TEXT("PRESS A KEY")) : ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Item.KeyAction, Slot));
+					DrawButton(ControlX + (Slot * (KeyWidth + (6.0f * S))), ControlY, KeyWidth, ControlHeight, KeyText, bCapturing,
+						FName(*FString::Printf(TEXT("Set_%s_%s"), Slot == 0 ? TEXT("Key") : TEXT("Key2"), *ValorKeyBindingRules::GetActionId(Item.KeyAction).ToString())));
+				}
 			}
 			else if (Item.Type == EItemType::Choice && Item.ChoiceGet && Item.ChoiceLabel)
 			{
@@ -926,7 +930,7 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	{
 		const bool bHasMessage = !ValorController->KeyBindMessage.IsEmpty();
 		const FString Text = bHasMessage ? ValorController->KeyBindMessage
-			: FString(TEXT("CLICK A KEY, THEN PRESS THE NEW KEY OR MOUSE BUTTON.  A KEY ALREADY IN USE SWAPS WITH THAT ACTION.  ESC / F10 (SETTINGS) AND ENTER (CHAT) ARE FIXED."));
+			: FString(TEXT("CLICK A KEY (LEFT: PRIMARY, RIGHT: SECONDARY), THEN PRESS THE NEW KEY.  A KEY IN USE SWAPS.  BACKSPACE CLEARS, ESC CANCELS.  ESC / F10 / ENTER ARE FIXED."));
 		DrawShadowedText(Text, bHasMessage ? AccentColor : HintColor, ContentX, LowestY + (14.0f * S), SmallFont, S, 0.0f);
 	}
 

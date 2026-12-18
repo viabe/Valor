@@ -54,13 +54,18 @@ public:
 	// 켤 때·내 컨트롤러가 시작할 때(새 오디오 장치가 생겼을 수 있다). 데디 서버는 오디오가 없어 아무것도 안 한다.
 	void ApplySavedAudio();
 
-	// 키 바꾸기(7-5). 동작별 지금 키(겹치는 키 없음, 키 없음은 EKeys::Invalid).
-	FKey GetKey(EValorKeyAction Action) const;
+	// 키 바꾸기(7-5). 동작별 지금 키(겹치는 키 없음, 키 없음은 EKeys::Invalid). Slot 0 기본 키, 1 보조 키(9-2).
+	FKey GetKey(EValorKeyAction Action, int32 Slot = 0) const;
+	// Key가 Action의 기본 키나 보조 키인가(키를 직접 보는 곳: 점수판·핑).
+	bool IsKeyFor(EValorKeyAction Action, const FKey& Key) const;
 	const TArray<FKey>& GetKeyTable() const;
 
 	// Action에 Key를 묶고 바로 저장한다. 그 키를 쓰던 동작은 Action의 예전 키를 받는다(OutSwappedAction, 없으면 Count).
 	// 묶을 수 없는 키(Esc·F10·~·Enter·마우스 이동·게임패드)면 아무것도 바꾸지 않고 false.
 	bool SetKey(EValorKeyAction Action, const FKey& Key, EValorKeyAction& OutSwappedAction);
+	// 칸을 골라 묶기·비우기(9-2). 바로 저장한다.
+	bool SetKey(EValorKeyAction Action, int32 Slot, const FKey& Key, EValorKeyAction& OutSwappedAction, int32& OutSwappedSlot);
+	void ClearKey(EValorKeyAction Action, int32 Slot);
 	void ResetKeyBindings();
 
 	// 저장값 그대로(확인 도구가 처음 설정을 되돌릴 때). 고친 뒤 Save()를 부른다.

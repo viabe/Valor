@@ -59,11 +59,16 @@ void UValorUserSettings::Save()
 	}
 }
 
-FKey UValorUserSettings::GetKey(EValorKeyAction Action) const
+FKey UValorUserSettings::GetKey(EValorKeyAction Action, int32 Slot) const
 {
 	const TArray<FKey>& Table = GetKeyTable();
-	const int32 Index = static_cast<int32>(Action);
-	return Table.IsValidIndex(Index) ? Table[Index] : EKeys::Invalid;
+	const int32 Index = ValorKeyBindingRules::GetTableIndex(Action, Slot);
+	return static_cast<int32>(Action) < ValorKeyBindingRules::NumActions && Table.IsValidIndex(Index) ? Table[Index] : EKeys::Invalid;
+}
+
+bool UValorUserSettings::IsKeyFor(EValorKeyAction Action, const FKey& Key) const
+{
+	return Key.IsValid() && (GetKey(Action, 0) == Key || GetKey(Action, 1) == Key);
 }
 
 const TArray<FKey>& UValorUserSettings::GetKeyTable() const
@@ -86,6 +91,26 @@ bool UValorUserSettings::SetKey(EValorKeyAction Action, const FKey& Key, EValorK
 	KeyBindings = ValorKeyBindingRules::MakeBindings(Table);
 	Save();
 	return true;
+}
+
+bool UValorUserSettings::SetKey(EValorKeyAction Action, int32 Slot, const FKey& Key, EValorKeyAction& OutSwappedAction, int32& OutSwappedSlot)
+{
+	TArray<FKey> Table = GetKeyTable();
+	if (!ValorKeyBindingRules::AssignKey(Table, Action, Slot, Key, OutSwappedAction, OutSwappedSlot))
+	{
+		return false;
+	}
+	KeyBindings = ValorKeyBindingRules::MakeBindings(Table);
+	Save();
+	return true;
+}
+
+void UValorUserSettings::ClearKey(EValorKeyAction Action, int32 Slot)
+{
+	TArray<FKey> Table = GetKeyTable();
+	ValorKeyBindingRules::ClearKey(Table, Action, Slot);
+	KeyBindings = ValorKeyBindingRules::MakeBindings(Table);
+	Save();
 }
 
 void UValorUserSettings::ResetKeyBindings()

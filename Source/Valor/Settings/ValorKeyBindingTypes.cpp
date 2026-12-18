@@ -125,7 +125,7 @@ namespace ValorKeyBindingRules
 
 		// 2) 바꾼 동작부터 키를 잡는다(사용자가 고른 키가 기본 키보다 우선). 겹치면 뒤의 것은 기본으로 돌린다.
 		TArray<FKey> Table;
-		Table.Init(EKeys::Invalid, NumActions);
+		Table.Init(EKeys::Invalid, TableSize);
 		TSet<FKey> Used;
 		for (int32 Index = 0; Index < NumActions; ++Index)
 		{
@@ -141,6 +141,24 @@ namespace ValorKeyBindingRules
 					bHasOverride[Index] = false;
 				}
 			}
+		}
+
+		// 2-1) 보조 키(9-2): 기본 키 칸에서 고른 키 다음, 기본값보다 먼저. 겹치거나 묶을 수 없으면 뺀다.
+		for (const FValorKeyBindingEntry& Entry : Bindings.Secondary)
+		{
+			const EValorKeyAction Action = FindActionById(Entry.Action);
+			const FKey Key(Entry.Key);
+			if (Action == EValorKeyAction::Count || Entry.Key.IsNone() || !IsBindableKey(Key) || Used.Contains(Key))
+			{
+				continue;
+			}
+			const int32 Index = GetTableIndex(Action, 1);
+			if (Table[Index].IsValid())
+			{
+				Used.Remove(Table[Index]);
+			}
+			Table[Index] = Key;
+			Used.Add(Key);
 		}
 
 		// 3) 나머지는 기본 키. 기본 키를 이미 다른 동작이 가져갔으면 키 없음.
@@ -173,17 +191,34 @@ namespace ValorKeyBindingRules
 				Entry.Key = KeyTable[Index].IsValid() ? KeyTable[Index].GetFName() : NAME_None;
 			}
 		}
+		for (int32 Index = 0; Index < NumActions; ++Index)
+		{
+			const int32 TableIndex = GetTableIndex(static_cast<EValorKeyAction>(Index), 1);
+			if (KeyTable.IsValidIndex(TableIndex) && KeyTable[TableIndex].IsValid())
+			{
+				FValorKeyBindingEntry& Entry = Bindings.Secondary.AddDefaulted_GetRef();
+				Entry.Action = GetActionId(static_cast<EValorKeyAction>(Index));
+				Entry.Key = KeyTable[TableIndex].GetFName();
+			}
+		}
 		return Bindings;
 	}
 
 	bool AssignKey(TArray<FKey>& KeyTable, EValorKeyAction Action, const FKey& Key, EValorKeyAction& OutSwappedAction)
 	{
+		int32 SwappedSlot = 0;
+		return AssignKey(KeyTable, Action, 0, Key, OutSwappedAction, SwappedSlot);
+	}
+
+	bool AssignKey(TArray<FKey>& KeyTable, EValorKeyAction Action, int32 Slot, const FKey& Key, EValorKeyAction& OutSwappedAction, int32& OutSwappedSlot)
+	{
 		OutSwappedAction = EValorKeyAction::Count;
-		const int32 Index = static_cast<int32>(Action);
-		if (!KeyTable.IsValidIndex(Index) || !IsBindableKey(Key))
+		OutSwappedSlot = 0;
+		if (static_cast<int32>(Action) >= NumActions || Slot < 0 || Slot >= NumSlots || KeyTable.Num() < TableSize || !IsBindableKey(Key))
 		{
 			return false;
 		}
+		const int32 Index = GetTableIndex(Action, Slot);
 
 		const FKey OldKey = KeyTable[Index];
 		for (int32 Other = 0; Other < KeyTable.Num(); ++Other)
@@ -191,12 +226,22 @@ namespace ValorKeyBindingRules
 			if (Other != Index && KeyTable[Other] == Key)
 			{
 				KeyTable[Other] = OldKey;
-				OutSwappedAction = static_cast<EValorKeyAction>(Other);
+				OutSwappedAction = static_cast<EValorKeyAction>(Other % NumActions);
+				OutSwappedSlot = Other / NumActions;
 				break;
 			}
 		}
 		KeyTable[Index] = Key;
 		return true;
+	}
+
+	void ClearKey(TArray<FKey>& KeyTable, EValorKeyAction Action, int32 Slot)
+	{
+		const int32 Index = GetTableIndex(Action, Slot);
+		if (static_cast<int32>(Action) < NumActions && KeyTable.IsValidIndex(Index))
+		{
+			KeyTable[Index] = EKeys::Invalid;
+		}
 	}
 
 	FString GetKeyLabel(const FKey& Key)
@@ -205,6 +250,7 @@ namespace ValorKeyBindingRules
 		{
 			return TEXT("-");
 		}
-		return Key.GetDisplayName(false).ToString().ToUpper();
+		// 키 칸이 둘로 좁아져(9-2) 마우스 휠은 짧게("WHEEL UP").
+		return Key.GetDisplayName(false).ToString().ToUpper().Replace(TEXT("MOUSE WHEEL"), TEXT("WHEEL"));
 	}
 }

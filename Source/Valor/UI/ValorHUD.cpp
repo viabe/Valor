@@ -915,7 +915,9 @@ bool AValorHUD::ShouldShowScoreboard() const
 	}
 
 	// 점수판 키(기본 Tab)는 입력 매핑 없이 키 상태로 본다(누르고 있는 동안만 보이는 표시라 서버에 알릴 것이 없다).
-	return ValorController->IsInputKeyDown(UValorUserSettings::Get().GetKey(EValorKeyAction::Scoreboard));
+	const UValorUserSettings& Settings = UValorUserSettings::Get();
+	const FKey Secondary = Settings.GetKey(EValorKeyAction::Scoreboard, 1);
+	return ValorController->IsInputKeyDown(Settings.GetKey(EValorKeyAction::Scoreboard)) || (Secondary.IsValid() && ValorController->IsInputKeyDown(Secondary));
 }
 
 void AValorHUD::DrawScoreboard(float CenterX, float CenterY, float UIScale)
