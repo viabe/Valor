@@ -80,3 +80,10 @@ DerivedDataCache/*
 # Local editor/tooling configs
 .clangd
 .cursorroles
+
+# 외부 맵 에셋(저장소에 올리지 않고 로컬에만 둔다. 백업은 따로 한다)
+/Content/ValorantContent/
+/Content/ValorantAsset/
+/Content/Materials/
+/Content/Cubemaps/
+/Content/IESProfiles/
