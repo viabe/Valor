@@ -156,6 +156,11 @@ void UValorAnimInstance::HandleFireMontage()
 		return;
 	}
 
+	PlayFireAnimation();
+}
+
+void UValorAnimInstance::PlayFireAnimation()
+{
 	UAnimMontage* FireMontage = EquippedWeapon->GetFireMontage();
 	if (!FireMontage)
 	{

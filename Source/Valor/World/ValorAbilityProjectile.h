@@ -25,9 +25,10 @@ public:
 	AValorAbilityProjectile();
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
-	// 서버: 이 방향으로 던진다(속도는 InitialSpeed).
-	void Launch(const FVector& Direction);
+	// 서버: 이 방향으로 던진다(속도는 InitialSpeed × SpeedScale). TurnSign: -1 왼쪽, 1 오른쪽으로 휜다(TurnDegreesPerSecond).
+	void Launch(const FVector& Direction, float SpeedScale = 1.0f, float InTurnSign = 0.0f);
 
 	// 서버: 지금 자리에 효과를 만들고 사라진다.
 	void Detonate();
@@ -59,6 +60,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Projectile")
 	bool bDetonateOnStop = true;
 
+	// 바닥에 닿으면 바로 터진다(벽에는 튕긴다).
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Projectile")
+	bool bDetonateOnFloor = false;
+
+	// 공중에서 터져도 효과는 아래 바닥에 만든다(불·회복 지대).
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Projectile")
+	bool bPayloadOnGround = false;
+
+	// 날아가며 옆으로 도는 속도(도/초).
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Projectile", meta=(ClampMin="0.0"))
+	float TurnDegreesPerSecond = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Projectile")
+	FLinearColor Color = FLinearColor::White;
+
 	// 효과를 면에서 이만큼 띄워 만든다(연막이 바닥에 반쯤 묻히지 않게).
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Projectile")
 	float PayloadHeightOffset = 0.0f;
@@ -81,5 +97,6 @@ private:
 	void HandleBounce(const FHitResult& ImpactResult, const FVector& ImpactVelocity);
 
 	bool bDetonated = false;
+	float TurnSign = 0.0f;
 	FTimerHandle FuseTimerHandle;
 };

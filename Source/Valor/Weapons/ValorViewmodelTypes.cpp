@@ -133,7 +133,10 @@ namespace ValorViewmodel
 		else
 		{
 			// 손 뼈 축 → 총 리그 축 보정. 소켓에 그대로 붙이면 총구(리그 Z)가 손 뼈 Z(소총 자세에서 위쪽)를 따라 하늘을 향한다.
-			ItemRoot->SetRelativeRotation(WeaponOwner->GetThirdPersonWeaponRotation());
+			// 위치 보정은 cm인데 상대 위치에는 부모 뼈의 스케일이 곱해지므로 미리 나눈다(가져온 리그의 뼈는 스케일 100, 컴포넌트는 0.01이다).
+			const FVector SocketScale = AttachParent->GetSocketTransform(SocketName).GetScale3D();
+			const FVector RelativeOffset = WeaponOwner->GetThirdPersonWeaponOffset() * FTransform::GetSafeScaleReciprocal(SocketScale);
+			ItemRoot->SetRelativeLocationAndRotation(RelativeOffset, WeaponOwner->GetThirdPersonWeaponRotation());
 			// 3인칭은 손 소켓 스케일과 상관없이 원래 크기(예전 SnapToTargetNotIncludingScale과 같은 결과).
 			ItemRoot->SetWorldScale3D(FVector::OneVector);
 		}

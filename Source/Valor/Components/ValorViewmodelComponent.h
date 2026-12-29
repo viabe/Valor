@@ -9,8 +9,52 @@ class AValorCharacter;
 class UAnimSequence;
 class USkeletalMesh;
 class USkeletalMeshComponent;
+class UValorAbilityCastComponent;
 class UValorCombatComponent;
 struct FValorViewmodelConfig;
+
+/**
+ * 1인칭 팔 한 벌(메시 + 그 메시에 맞는 자세와 배치). 메시마다 뼈 단위·카메라 기준점·손 모양이 달라 값이 한 묶음으로 움직인다.
+ */
+USTRUCT()
+struct FValorFirstPersonArmsRig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	TSoftObjectPtr<USkeletalMesh> Mesh;
+
+	// 기본 자세(손가락 모양, 팔꿈치 방향). 총을 들면 RiflePose, 칼만 들면 IdlePose.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	TSoftObjectPtr<UAnimSequence> RiflePose;
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	TSoftObjectPtr<UAnimSequence> IdlePose;
+
+	// 스킬을 들고 있을 때의 자세. 없으면 IdlePose를 쓴다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	TSoftObjectPtr<UAnimSequence> AbilityPose;
+
+	// 메시 좌표 → 실제 크기 cm 배율(뷰모델 축소 배율은 따로 곱한다).
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms", meta=(ClampMin="0.001", ClampMax="3.0"))
+	float Scale = 1.0f;
+
+	// 카메라에서 메시 원점까지(cm, 뷰 공간 실제 크기). 총을 들 때와 칼만 들 때 어깨 위치가 달라 따로 둔다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	FVector RifleOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	FVector KnifeOffset = FVector::ZeroVector;
+
+	// 칼을 쥔 오른손을 칼날 축(총 리그 Z) 둘레로 돌리는 각도(도). 칼 메시는 그대로 두고 손목만 자연스러운 방향으로 돌린다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	float KnifeHandRollDegrees = 0.0f;
+
+	// 총의 Left_Hand_Target에서 왼손목 뼈까지(cm, 총 리그 공간: X 총의 왼쪽, Y 아래, Z 앞).
+	// Left_Hand_Target은 총 중심선 위의 점이라 손목을 그대로 두면 손가락이 총열을 뚫는다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
+	FVector LeftHandOffset = FVector::ZeroVector;
+};
 
 /**
  * 1인칭 뷰모델 피벗(로컬 플레이어 전용). FollowCamera의 자식이며, 내 화면의 총·칼이 여기에 붙는다.
@@ -28,10 +72,10 @@ struct FValorViewmodelConfig;
  *   그래서 구도는 실제 크기 cm로 정하면서, 총 전체가 캡슐 반경(42cm) 안에 들어와 벽을 뚫고 보이지 않는다.
  *   대가: 근평면도 실제 크기 기준으로 1/s배 멀어진 셈이라 DefaultEngine.ini의 NearClipPlane을 낮춰 둔다.
  *
- * 1인칭 팔(First Person 템플릿 SK_Mannequin_Arms): 로컬 플레이어에게만 런타임에 만들어 카메라에 붙인다.
+ * 1인칭 팔(발로란트 피닉스 팔, 없으면 First Person 템플릿 SK_Mannequin_Arms): 로컬 플레이어에게만 런타임에 만들어 카메라에 붙인다.
  *   팔이 총을 움직이는 게 아니라, 총(이 피벗)이 정한 자리로 두 손이 IK로 따라온다(UValorFirstPersonArmsAnimInstance).
  *   그래서 힙·조준·장착·재장전·흔들림·킥이 모두 총 기준으로 한 번만 계산되고, 총마다 다른 길이·손잡이 위치에도 손이 맞는다.
- *   팔 크기는 총과 같은 비율로 키운다(발로란트 총 메시는 실물의 약 1.45배라 템플릿 팔 그대로는 왼손이 총열 앞에 닿지 않는다).
+ *   발로란트 팔은 총 메시와 같은 크기 기준으로 만들어져 그대로 맞고, 템플릿 팔은 총과 같은 비율(1.45배)로 키워야 왼손이 총열 앞에 닿는다.
  *
  * 네트워크: 없음. 순수 로컬 연출이다. 입력값(조준·재장전·장착 진행)은 전투 컴포넌트의 예측 상태를 그대로 읽으므로
  *   교체·조준 입력 즉시 반응한다. 판정은 카메라 기준이라 총 위치와 무관하다.
@@ -55,6 +99,8 @@ public:
 
 	float GetViewmodelScale() const { return ViewmodelScale; }
 
+	const TArray<FValorFirstPersonArmsRig>& GetArmsRigs() const { return ArmsRigs; }
+
 private:
 	// 지금 손에 든 물건의 배치 정보. 총이면 조준 가능 여부·조준선 높이가 있고, 칼은 힙 자세만 쓴다.
 	struct FActiveViewmodelItem
@@ -71,6 +117,9 @@ private:
 	// 1인칭 팔: 처음 켤 때 만든다(에셋이 없으면 팔 없이 총만 보인다). 매 프레임 손 목표를 넘기고 보임/숨김을 정한다.
 	void EnsureArmsComponent();
 	void UpdateArms(const FActiveViewmodelItem* ActiveItem, const UValorCombatComponent* CombatComponent);
+
+	// 스킬을 든 팔(무기 없음). 드는 진행도만큼 아래에서 올라오고, 쓰는 순간 앞으로 뻗는다.
+	void UpdateAbilityArms(const UValorAbilityCastComponent& CastComponent);
 	void UpdateSway(float DeltaTime, const AValorCharacter& Character);
 	void UpdateBob(float DeltaTime, const AValorCharacter& Character);
 	void ResetMotionState();
@@ -82,6 +131,10 @@ private:
 	// 장착 시작 때 총이 내려가 있는 거리(cm)와 총구가 숙여진 각도(도). 장착 진행도에 맞춰 제자리로 올라온다.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Equip")
 	float EquipDropCm = 16.0f;
+
+	// 스킬을 쓰는 순간 팔을 앞으로 뻗는 거리(cm).
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Equip")
+	float AbilityCastPushCm = 8.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Equip")
 	float EquipPitchDegrees = 35.0f;
@@ -132,36 +185,18 @@ private:
 
 	// === 1인칭 팔 ===
 
+	// 쓸 수 있는 팔 목록. 앞에서부터 메시 파일이 있는 첫 번째를 쓴다(값은 생성자에서 정한다).
+	// 왜 목록인가: 발로란트 팔은 git에서 제외한 에셋이라 저장소만 받은 PC에는 없다. 그때는 저장소에 있는 템플릿 팔로 돌아간다.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
-	TSoftObjectPtr<USkeletalMesh> ArmsMesh = TSoftObjectPtr<USkeletalMesh>(FSoftObjectPath(TEXT("/Game/FirstPersonArms/Character/Mesh/SK_Mannequin_Arms.SK_Mannequin_Arms")));
-
-	// 기본 자세(손가락 모양, 팔꿈치 방향). 총을 들면 소총 대기, 칼만 들면 맨손 대기(왼팔).
-	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
-	TSoftObjectPtr<UAnimSequence> ArmsRiflePose = TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/FirstPersonArms/Animations/FP_Rifle_Idle.FP_Rifle_Idle")));
-
-	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
-	TSoftObjectPtr<UAnimSequence> ArmsIdlePose = TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(TEXT("/Game/FirstPersonArms/Animations/FP_Idle.FP_Idle")));
-
-	// 팔 크기(템플릿 대비). 총 메시와 같은 비율이라 손 크기가 총에 맞고 팔 길이가 총열 앞까지 닿는다.
-	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms", meta=(ClampMin="0.5", ClampMax="3.0"))
-	float ArmsScale = 1.45f;
-
-	// 템플릿 배치(카메라 기준 -30, 0, -151cm)에 더하는 이동(cm, 뷰 공간 실제 크기). 어깨를 화면 밖에서 앞으로 당겨 총에 닿게 한다.
-	// 어깨는 카메라 가까이 화면 가장자리 밖에 있으므로 앞으로 당겨도 보이지 않는다(보이는 것은 팔뚝과 손).
-	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
-	FVector ArmsShift = FVector(35.0f, 0.0f, -6.0f);
-
-	// 왼손(손목 뼈) 위치 보정(cm, 총 리그 공간: X 총의 왼쪽, Y 아래, Z 앞). Left_Hand_Target은 총 중심선 위의 점이라
-	// 손목을 그대로 두면 손 전체가 총 오른쪽으로 밀려 손가락이 총열을 뚫는다. 템플릿 소총 자세에서 왼손목은 총 중심선보다
-	// 약 6.9cm 왼쪽에 있으므로(팔 크기 1.45배 → 약 10cm) 그만큼 왼쪽으로 옮긴다. 또 Left_Hand_Target은 총열 높이에 가까워
-	// 그대로면 손이 총 위를 덮어 쥐므로, 6cm 내려 총 아래를 받쳐 쥐게 한다(발로란트 자세).
-	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Arms")
-	FVector LeftHandOffset = FVector(10.0f, 6.0f, 0.0f);
+	TArray<FValorFirstPersonArmsRig> ArmsRigs;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> ArmsComponent;
 
 	bool bArmsLoadAttempted = false;
+
+	// 지금 쓰는 팔(ArmsRigs에서 고른 항목의 번호).
+	int32 ActiveArmsRigIndex = INDEX_NONE;
 
 	// 연사 중 킥 누적 상한.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Viewmodel|Kick", meta=(ClampMin="0.0"))

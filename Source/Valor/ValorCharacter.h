@@ -22,6 +22,7 @@ class UValorCameraComponent;
 class UValorCharacterMovementComponent;
 class UValorCharacterStateComponent;
 class UValorCombatComponent;
+class UValorAbilityCastComponent;
 class UValorInputRouterComponent;
 class UValorLagCompensationComponent;
 class UValorViewmodelComponent;
@@ -102,6 +103,10 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Valor|Components", meta = (AllowPrivateAccess = "true"))
 	UValorCombatComponent* CombatComponent;
 
+	// 스킬을 드는 손과 시전 요청(무기 교체와 같은 예측 방식).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Valor|Components", meta = (AllowPrivateAccess = "true"))
+	UValorAbilityCastComponent* AbilityCastComponent;
+
 	// 사격 Ability와 체력/실드 Attribute는 GAS 표준 경로를 사용한다.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Valor|Components", meta = (AllowPrivateAccess = "true"))
 	UValorAbilitySystemComponent* AbilitySystemComponent;
@@ -129,6 +134,18 @@ private:
 	// 다른 스켈레톤이나 자세로 바꿔 총 방향이 틀어지면 이 값만 고치면 된다(총마다 고칠 필요 없음).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Valor|Weapon", meta = (AllowPrivateAccess = "true"))
 	FRotator ThirdPersonWeaponRotation = FRotator::ZeroRotator;
+
+	// 발로란트 몸(R_Hand 뼈가 있고 위 소켓은 없는 메시)일 때 손목 뼈 공간에서 총의 위치(cm)와 회전. 생성자에서 정한다.
+	// 왜 무기 뼈(R_WeaponPoint)에 바로 붙이지 않는가: 그 뼈는 무기를 든 애니메이션만 움직인다. 기본 자세나 하체 전용 애니메이션에서는
+	//   발밑에 있어 총이 바닥에 떨어져 보인다. 손목 뼈는 어떤 자세에서도 손에 있다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Valor|Weapon", meta = (AllowPrivateAccess = "true"))
+	FVector ValorantHandWeaponOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Valor|Weapon", meta = (AllowPrivateAccess = "true"))
+	FRotator ValorantHandWeaponRotation = FRotator::ZeroRotator;
+
+	// 지금 메시가 발로란트 손 뼈를 쓰는가. 메시는 요원마다 바뀔 수 있으므로 저장하지 않고 물을 때마다 확인한다.
+	bool UsesValorantHand() const;
 
 	// 이동 속도(달리기·걷기·앉기 비율, 무기·조준 배율)는 UValorCharacterMovementComponent가 이동 예측과 함께 계산한다.
 
@@ -185,6 +202,13 @@ public:
 	// 서버 전용: 환경 원인(스파이크 폭발 등)으로 즉사시킨다. 킬피드에는 처치자 없이 나온다.
 	void KillByEnvironment(AActor* Causer);
 
+	// 서버: 스킬 회복(최대 체력까지). Healer가 있으면 회복 어시스트로 기록한다.
+	void HealByAbility(float Amount, class AValorPlayerState* Healer);
+	float GetShield() const;
+
+	// 서버: 죽는 대신 이 자리로 돌아온다(가득 찬 체력, 저장해 둔 실드). 사망 처리는 일어나지 않는다.
+	void ReturnToLife(const FVector& Location, float Shield);
+
 	// 나간 사람이 남긴 캐릭터(8-1). 컨트롤러가 없으므로 팀·이름을 캐릭터에 적어 둔다(모두에게 복제, 팀 판정·이름 표시).
 	// 주인의 온라인 ID는 서버만 안다(돌아오면 이 캐릭터를 이어받고, 죽으면 보관 기록에 사망을 적는다).
 	void SetAbandoned(EValorTeam Team, const FString& OwnerName, const FUniqueNetIdRepl& OwnerId);
@@ -193,6 +217,10 @@ public:
 	EValorTeam GetAbandonedTeam() const { return AbandonedTeam; }
 	const FString& GetAbandonedName() const { return AbandonedName; }
 	const FUniqueNetIdRepl& GetAbandonedOwnerId() const { return AbandonedOwnerId; }
+
+	// 서버 전용: 이 캐릭터의 요원을 정한다(외형). 모두에게 복제되고 각 머신이 몸을 바꾼다.
+	void SetAgentClass(TSubclassOf<class UValorAgentDefinition> NewAgentClass);
+	TSubclassOf<class UValorAgentDefinition> GetAgentClass() const { return AgentClass; }
 
 	// 정찰 표시: 이 캐릭터의 위치를 그 팀 화면에 Seconds 동안 보여 준다(서버 전용). 가장 최근 표시 하나만 기억한다.
 	void RevealToTeam(EValorTeam Team, float Seconds);
@@ -238,7 +266,8 @@ public:
 	virtual USceneComponent* GetWeaponAttachComponent() const override;
 	virtual FName GetWeaponAttachSocketName() const override;
 	virtual USceneComponent* GetFirstPersonWeaponAttachComponent() const override;
-	virtual FQuat GetThirdPersonWeaponRotation() const override { return ThirdPersonWeaponRotation.Quaternion(); }
+	virtual FQuat GetThirdPersonWeaponRotation() const override;
+	virtual FVector GetThirdPersonWeaponOffset() const override;
 	virtual void GetWeaponViewPoint(FVector& OutLocation, FRotator& OutRotation) const override;
 
 	// 조준 방향(3인칭 상체 조준·총 정렬이 쓴다). 컨트롤러가 있으면 컨트롤 회전, 없으면(다른 플레이어 화면) 액터 요 + 복제 피치.
@@ -256,6 +285,7 @@ public:
 	FORCEINLINE UValorCharacterStateComponent* GetCharacterStateComponent() const { return CharacterStateComponent; }
 	FORCEINLINE UValorCameraComponent* GetCameraLogicComponent() const { return CameraLogicComponent; }
 	FORCEINLINE UValorCombatComponent* GetCombatComponent() const { return CombatComponent; }
+	FORCEINLINE UValorAbilityCastComponent* GetAbilityCastComponent() const { return AbilityCastComponent; }
 	FORCEINLINE UValorLagCompensationComponent* GetLagCompensationComponent() const { return LagCompensationComponent; }
 	FORCEINLINE const UValorCombatAttributeSet* GetCombatAttributeSet() const { return CombatAttributeSet; }
 
@@ -324,6 +354,14 @@ protected:
 	UFUNCTION()
 	void OnRep_IsDead();
 
+	// 이 몸의 요원. PlayerState에도 있지만 캐릭터에 따로 복제한다: 시체와 나간 사람이 남긴 캐릭터는 PlayerState가 끊기고,
+	// 다른 클라에서는 캐릭터와 PlayerState의 도착 순서가 정해져 있지 않아 외형이 잠깐 틀리거나 끝까지 안 바뀔 수 있다.
+	UPROPERTY(ReplicatedUsing=OnRep_AgentClass, VisibleInstanceOnly, BlueprintReadOnly, Category = "Valor|Agent")
+	TSubclassOf<class UValorAgentDefinition> AgentClass;
+
+	UFUNCTION()
+	void OnRep_AgentClass();
+
 private:
 	// 서버 전용: AttributeSet이 피해를 적용한 직후 호출된다. 피격/명중 알림을 보내고, 체력이 0이 됐으면 사망 처리한다.
 	void HandleDamageApplied(const FValorDamageEvent& DamageEvent);
@@ -333,6 +371,9 @@ private:
 
 	// 모든 머신: 사망 연출(이동 정지, 캡슐 충돌 끄기, 래그돌, 로컬 사망 시점). 서버는 Die에서, 클라는 OnRep_IsDead에서 호출한다.
 	void ApplyDeathPresentation();
+
+	// 모든 머신: 요원 몸으로 메시·애니메이션·판정 도형을 바꾼다. 에셋이 없거나 요원이 없으면 BP의 기본 몸이다.
+	void ApplyAgentBody();
 
 	void BuildDefaultInputMapping();
 	void InitializeAbilityActorInfo();

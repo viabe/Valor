@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "UI/ValorAbilityMap.h"
 #include "ValorHUD.generated.h"
 
 struct FValorShooterStance;
@@ -10,6 +11,10 @@ struct FValorCrosshairSettings;
 struct FValorCrosshairLineSettings;
 struct FValorSniperCrosshairSettings;
 class AValorCharacter;
+class AValorFlameReturn;
+class UValorAbilityCastComponent;
+class UValorAgentAbility;
+class UValorAgentDefinition;
 
 /**
  * 발로란트식 크로스헤어 HUD(로컬 플레이어 전용).
@@ -32,6 +37,9 @@ public:
 
 	// 구매 메뉴 칸 클릭(캔버스 클릭 영역). 이번 라운드에 산 칸이면 되팔고, 아니면 산다.
 	virtual void NotifyHitBoxClick(FName BoxName) override;
+
+	// 지금 화면에 그려진 스킬 지도(열려 있지 않으면 nullptr). 커서 위치를 월드 자리로 바꿀 때 쓴다.
+	const FValorAbilityMapView* GetAbilityMapView() const { return bAbilityMapVisible ? &AbilityMapView : nullptr; }
 
 protected:
 	// 조준선 모양(색·외곽선·가운데 점·안쪽/바깥 선)은 플레이어 설정(UValorUserSettings::Crosshair)에서 읽는다.
@@ -171,8 +179,20 @@ private:
 	// 스파이크: 지점 표시(A·B와 거리), 스파이크 위치(설치되면 모두, 떨어지면 공격 팀), 설치·해체 안내와 진행 막대.
 	void DrawSpikeStatus(float CenterX, float CenterY, float UIScale);
 
-	// 요원 스킬 칸(C/Q/E/X): 아래 가운데에 이름·충전·궁극기 포인트.
+	// 스킬 화면(ValorHUDAbilities.cpp): 네 칸(이름·충전·재충전·궁극기 포인트), 들고 있는 스킬의 조작 안내, 지도에서 자리 고르기.
 	void DrawAbilityBar(float CenterX, float UIScale);
+	void DrawHeldAbility(float CenterX, float CenterY, float UIScale);
+	void DrawAbilityMap(const AValorCharacter& Character, const UValorAbilityCastComponent& CastComponent, const UValorAgentAbility& Ability,
+		const UValorAgentDefinition& Agent, float CenterX, float CenterY, float UIScale);
+	const AValorFlameReturn* FindOwnReturn(const AValorCharacter& Character) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UValorAbilityMapComponent> AbilityMap;
+
+	FValorAbilityMapView AbilityMapView;
+	bool bAbilityMapVisible = false;
+	// 지도를 펼 때마다 한 번만 찍는다.
+	bool bAbilityMapCaptured = false;
 
 	// 정찰로 드러난 적 위치(벽 너머로 보이는 표시)와 섬광 눈부심(화면 전체 흰색).
 	void DrawRevealedEnemies(float UIScale);

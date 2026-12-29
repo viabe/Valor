@@ -1,45 +1,109 @@
 #include "World/ValorAbilityEffects.h"
 
-#include "Player/ValorPlayerState.h"
-
-#include "AbilitySystem/Attributes/ValorCombatAttributeSet.h"
-#include "AbilitySystem/Effects/ValorDamageGameplayEffect.h"
 #include "AbilitySystem/ValorAgentTypes.h"
-#include "AbilitySystem/ValorGameplayTags.h"
-#include "AbilitySystemComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
-#include "Player/ValorPlayerController.h"
-#include "UObject/ConstructorHelpers.h"
-#include "ValorCharacter.h"
 #include "Player/ValorBotController.h"
+#include "Player/ValorPlayerController.h"
+#include "Player/ValorPlayerState.h"
+#include "TimerManager.h"
+#include "ValorCharacter.h"
+#include "World/ValorAgentEffects.h"
 #include "World/ValorSmokeCloud.h"
 
 namespace ValorAbilityEffects
 {
-	// 효과 지점에서 캐릭터 눈까지 벽에 가리지 않았나(캐릭터·스킬 물체는 무시, 연막도 시야를 가린다).
-	bool HasLineOfSight(const UWorld* World, const FVector& From, const AValorCharacter& Character, const AActor* IgnoreActor)
+	bool IsSightBlocked(const UWorld& World, const FVector& From, const FVector& To)
 	{
-		const FVector To = Character.GetPawnViewLocation();
-		for (TActorIterator<AValorSmokeCloud> It(World); It; ++It)
+		for (TActorIterator<AValorSmokeCloud> It(&World); It; ++It)
 		{
-			// 연막 안을 지나가는 선은 가린다(선분과 구의 최근접 거리).
+			// 연막 안을 지나가는 선은 가린다(선분과 구의 최근접 거리). 한쪽 끝이 안에 있으면 가까운 것은 보인다.
 			const FVector Closest = FMath::ClosestPointOnSegment(It->GetActorLocation(), From, To);
 			if (It->ContainsLocation(Closest) && !It->ContainsLocation(From) && !It->ContainsLocation(To))
 			{
-				return false;
+				return true;
 			}
 		}
+		for (TActorIterator<AValorFlameCurtain> It(&World); It; ++It)
+		{
+			if (It->BlocksSight(From, To))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 
+	bool HasLineOfSight(const UWorld* World, const FVector& From, const AValorCharacter& Character, const AActor* IgnoreActor)
+	{
+		return !IsSightBlocked(*World, From, Character.GetPawnViewLocation()) && HasClearPath(World, From, Character, IgnoreActor);
+	}
+
+	bool HasClearPath(const UWorld* World, const FVector& From, const AValorCharacter& Character, const AActor* IgnoreActor)
+	{
 		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ValorAbilityLineOfSight), false, IgnoreActor);
 		for (TActorIterator<AValorCharacter> It(World); It; ++It)
 		{
 			QueryParams.AddIgnoredActor(*It);
 		}
 		FHitResult Hit;
-		return !World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, QueryParams);
+		return !World->LineTraceSingleByChannel(Hit, From, Character.GetPawnViewLocation(), ECC_Visibility, QueryParams);
+	}
+
+	namespace
+	{
+		// 상태 이상을 받을 수 있나. 만든 사람은 빠지고, 적이면 어시스트 기록도 남긴다.
+		bool CanAffect(AValorCharacter& Victim, APawn& Source, float Seconds)
+		{
+			if (!Victim.HasAuthority() || !Victim.IsAlive() || &Victim == &Source || Seconds <= 0.0f)
+			{
+				return false;
+			}
+			if (!ValorTeams::AreAllies(&Victim, &Source))
+			{
+				Victim.RecordUtilityContribution(Source.GetPlayerState<AValorPlayerState>(), Victim.GetWorld()->GetTimeSeconds() + Seconds);
+			}
+			return true;
+		}
+	}
+
+	void ApplyDaze(AValorCharacter& Victim, APawn& Source, float Seconds)
+	{
+		if (!CanAffect(Victim, Source, Seconds))
+		{
+			return;
+		}
+		if (AValorDazeEffect* Effect = AValorAbilityActor::SpawnFor<AValorDazeEffect>(Source, AValorDazeEffect::StaticClass(), Victim.GetActorLocation()))
+		{
+			Effect->Begin(Victim, Seconds);
+		}
+		if (AValorPlayerController* Controller = Cast<AValorPlayerController>(Victim.GetController()))
+		{
+			Controller->ClientDazed(Seconds);
+		}
+		else if (AValorBotController* BotController = Cast<AValorBotController>(Victim.GetController()))
+		{
+			// 봇은 화면이 없으므로 "못 보는 시간"으로 받는다. 어지러우면 절반만 놓친다.
+			BotController->NotifyFlashed(Seconds * 0.5f);
+		}
+	}
+
+	void ApplyNearsight(AValorCharacter& Victim, APawn& Source, float Seconds)
+	{
+		if (!CanAffect(Victim, Source, Seconds))
+		{
+			return;
+		}
+		if (AValorPlayerController* Controller = Cast<AValorPlayerController>(Victim.GetController()))
+		{
+			Controller->ClientNearsighted(Seconds);
+		}
+		else if (AValorBotController* BotController = Cast<AValorBotController>(Victim.GetController()))
+		{
+			BotController->NotifyFlashed(Seconds);
+		}
 	}
 }
 
@@ -50,13 +114,15 @@ namespace ValorAbilityEffects
 AValorFlashBurst::AValorFlashBurst()
 {
 	LifetimeSeconds = 0.5f;
-	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Mesh = AddShape(TEXT("Mesh"), EValorAbilityShape::Sphere);
+	Mesh->SetRelativeScale3D(FVector(1.2f));
 }
 
 void AValorFlashBurst::BeginPlay()
 {
 	Super::BeginPlay();
 
+	ValorAbilityVisuals::ApplyColor(*Mesh, EValorAbilitySurface::Ghost, FLinearColor(1.0f, 1.0f, 0.9f, 0.9f));
 	if (!HasAuthority())
 	{
 		return;
@@ -138,19 +204,12 @@ AValorAbilityWall::AValorAbilityWall()
 {
 	LifetimeSeconds = 20.0f;
 
-	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	RootComponent = Mesh;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (CubeMesh.Succeeded())
-	{
-		Mesh->SetStaticMesh(CubeMesh.Object);
-	}
-
 	// 캐릭터·탄(Visibility)·카메라를 막는다.
+	Mesh = AddShape(TEXT("Mesh"), EValorAbilityShape::Cube);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Mesh->SetCollisionObjectType(ECC_WorldDynamic);
 	Mesh->SetCollisionResponseToAllChannels(ECR_Block);
-	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetCastShadow(true);
 }
 
 void AValorAbilityWall::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -184,189 +243,91 @@ void AValorAbilityWall::ApplyWallDamage(float Damage)
 }
 
 // ======================================================================================
-// 지속 회복
+// 바닥 지대
 // ======================================================================================
 
-AValorHealOverTime::AValorHealOverTime()
-{
-	bReplicates = false;
-	PrimaryActorTick.bCanEverTick = true;
-	LifetimeSeconds = 10.0f;
-	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-}
-
-void AValorHealOverTime::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-
-	AValorCharacter* Character = Target.Get();
-	UAbilitySystemComponent* AbilitySystem = Character ? Character->GetAbilitySystemComponent() : nullptr;
-	if (!HasAuthority() || !AbilitySystem || !Character->IsAlive() || Elapsed >= DurationSeconds)
-	{
-		Destroy();
-		return;
-	}
-
-	// 회복 어시스트 기록(처음 한 번): 다른 사람이 걸어 준 회복만.
-	if (Elapsed <= 0.0f && GetInstigator() && GetInstigator() != Character)
-	{
-		Character->RecordHealFrom(GetInstigator()->GetPlayerState<AValorPlayerState>(), GetWorld()->GetTimeSeconds() + (DurationSeconds - Elapsed));
-	}
-
-	const float Step = FMath::Min(DeltaSeconds, DurationSeconds - Elapsed);
-	Elapsed += Step;
-	const float Health = AbilitySystem->GetNumericAttribute(UValorCombatAttributeSet::GetHealthAttribute());
-	const float MaxHealth = AbilitySystem->GetNumericAttribute(UValorCombatAttributeSet::GetMaxHealthAttribute());
-	AbilitySystem->SetNumericAttributeBase(UValorCombatAttributeSet::GetHealthAttribute(), FMath::Min(MaxHealth, Health + (TotalHeal * Step / DurationSeconds)));
-}
-
-// ======================================================================================
-// 투척물 프리셋
-// ======================================================================================
-
-AValorProjectile_Smoke::AValorProjectile_Smoke()
-{
-	PayloadClass = AValorSmokeCloud_Canister::StaticClass();
-	InitialSpeed = 1600.0f;
-	bBounce = true;
-	bDetonateOnStop = true;
-	FuseSeconds = 3.0f;
-	PayloadHeightOffset = 100.0f;
-}
-
-AValorProjectile_Flash::AValorProjectile_Flash()
-{
-	PayloadClass = AValorFlashBurst::StaticClass();
-	InitialSpeed = 1500.0f;
-	bBounce = true;
-	bDetonateOnStop = false;
-	FuseSeconds = 0.6f;
-}
-
-AValorProjectile_Recon::AValorProjectile_Recon()
-{
-	PayloadClass = AValorReconPulse::StaticClass();
-	InitialSpeed = 3000.0f;
-	GravityScale = 0.3f;
-	bStickOnHit = true;
-	bDetonateOnStop = true;
-}
-
-// ======================================================================================
-// 화염 지대
-// ======================================================================================
-
-AValorDamageZone::AValorDamageZone()
+AValorAreaZone::AValorAreaZone()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	LifetimeSeconds = 4.0f;
-
-	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	RootComponent = Mesh;
-	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Mesh->CastShadow = false;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CylinderMesh.Succeeded())
-	{
-		Mesh->SetStaticMesh(CylinderMesh.Object);
-	}
+	Mesh = AddShape(TEXT("Mesh"), EValorAbilityShape::Cylinder);
 }
 
-void AValorDamageZone::PostInitializeComponents()
+void AValorAreaZone::BeginPlay()
 {
-	Super::PostInitializeComponents();
+	Super::BeginPlay();
 
 	// 기본 원기둥은 지름 100cm·높이 100cm. 바닥에 얇게 깐 원판으로 보이게 한다.
-	Mesh->SetWorldScale3D(FVector(RadiusCm / 50.0f, RadiusCm / 50.0f, 0.1f));
+	Mesh->SetWorldScale3D(FVector(RadiusCm / 50.0f, RadiusCm / 50.0f, 0.12f));
+	ValorAbilityVisuals::ApplyColor(*Mesh, EValorAbilitySurface::Ghost, Color);
+	SetActorTickEnabled(HasAuthority());
 }
 
-void AValorDamageZone::Tick(float DeltaSeconds)
+void AValorAreaZone::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-
-	if (!HasAuthority())
-	{
-		return;
-	}
 
 	Accumulated += DeltaSeconds;
 	while (Accumulated >= TickSeconds)
 	{
 		Accumulated -= TickSeconds;
-		TArray<AValorCharacter*> Victims;
+
+		// 피해로 캐릭터가 사라질 수 있어 먼저 모은다.
+		TArray<AValorCharacter*> Inside;
 		for (TActorIterator<AValorCharacter> It(GetWorld()); It; ++It)
 		{
 			const FVector Offset = It->GetActorLocation() - GetActorLocation();
 			if (It->IsAlive() && Offset.Size2D() <= RadiusCm && FMath::Abs(Offset.Z) <= 200.0f)
 			{
-				Victims.Add(*It);
+				Inside.Add(*It);
 			}
 		}
-		for (AValorCharacter* Victim : Victims)
+
+		for (AValorCharacter* Character : Inside)
 		{
-			ApplyZoneDamage(*Victim, DamagePerSecond * TickSeconds);
+			if (Character == GetInstigator() && OwnerHealPerSecond > 0.0f)
+			{
+				Character->HealByAbility(OwnerHealPerSecond * TickSeconds, nullptr);
+				continue;
+			}
+			if (TeamHealPerSecond > 0.0f && IsFriendly(*Character))
+			{
+				Character->HealByAbility(TeamHealPerSecond * TickSeconds, GetInstigator() ? GetInstigator()->GetPlayerState<AValorPlayerState>() : nullptr);
+			}
+			if (DamagePerSecond > 0.0f)
+			{
+				DealDamage(*Character, DamagePerSecond * TickSeconds, GetActorLocation());
+			}
 		}
 	}
 }
 
-void AValorDamageZone::ApplyZoneDamage(AValorCharacter& Victim, float Damage)
+// ======================================================================================
+// 어지러움
+// ======================================================================================
+
+AValorDazeEffect::AValorDazeEffect()
 {
-	// 만든 사람의 ASC로 보낸다(처치 기록·킬피드가 만든 사람에게 간다). 만든 사람이 없으면 맞는 쪽 ASC로.
-	AValorCharacter* InstigatorCharacter = Cast<AValorCharacter>(GetInstigator());
-	UAbilitySystemComponent* TargetAbilitySystem = Victim.GetAbilitySystemComponent();
-	UAbilitySystemComponent* SourceAbilitySystem = InstigatorCharacter && InstigatorCharacter->GetAbilitySystemComponent() ? InstigatorCharacter->GetAbilitySystemComponent() : TargetAbilitySystem;
-	if (!SourceAbilitySystem || !TargetAbilitySystem)
+	bReplicates = false;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AValorDazeEffect::Begin(AValorCharacter& InVictim, float Seconds)
+{
+	Victim = &InVictim;
+	EndTime = GetWorld()->GetTimeSeconds() + Seconds;
+	// 감속 한 번은 0.3초 동안 최대로 유지되고 0.5초에 끝난다. 그 안에 다시 걸면 끊기지 않는다.
+	GetWorldTimerManager().SetTimer(PulseTimerHandle, this, &AValorDazeEffect::Pulse, 0.25f, true, 0.0f);
+	Pulse();
+}
+
+void AValorDazeEffect::Pulse()
+{
+	AValorCharacter* Character = Victim.Get();
+	if (!Character || !Character->IsAlive() || GetWorld()->GetTimeSeconds() >= EndTime)
 	{
+		Destroy();
 		return;
 	}
-
-	FGameplayEffectContextHandle Context = SourceAbilitySystem->MakeEffectContext();
-	Context.AddInstigator(InstigatorCharacter, this);
-	Context.AddOrigin(GetActorLocation());
-	const FGameplayEffectSpecHandle Spec = SourceAbilitySystem->MakeOutgoingSpec(UValorDamageGameplayEffect::StaticClass(), 1.0f, Context);
-	if (Spec.IsValid())
-	{
-		Spec.Data->SetSetByCallerMagnitude(ValorGameplayTags::SetByCaller_Damage, Damage);
-		SourceAbilitySystem->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetAbilitySystem);
-	}
-}
-
-AValorDamageZone_Inferno::AValorDamageZone_Inferno()
-{
-	LifetimeSeconds = 7.0f;
-	RadiusCm = 600.0f;
-	DamagePerSecond = 40.0f;
-}
-
-AValorReconPulse_Wide::AValorReconPulse_Wide()
-{
-	RadiusCm = 5000.0f;
-	RevealSeconds = 4.0f;
-}
-
-AValorAbilityWall_Small::AValorAbilityWall_Small()
-{
-	MaxHealth = 400.0f;
-	Size = FVector(30.0f, 250.0f, 200.0f);
-	LifetimeSeconds = 15.0f;
-}
-
-AValorProjectile_Incendiary::AValorProjectile_Incendiary()
-{
-	PayloadClass = AValorDamageZone::StaticClass();
-	InitialSpeed = 1400.0f;
-	bBounce = true;
-	bDetonateOnStop = true;
-	FuseSeconds = 2.5f;
-	PayloadHeightOffset = 5.0f;
-}
-
-AValorProjectile_Inferno::AValorProjectile_Inferno()
-{
-	PayloadClass = AValorDamageZone_Inferno::StaticClass();
-	InitialSpeed = 2000.0f;
-	bBounce = true;
-	bDetonateOnStop = true;
-	FuseSeconds = 3.0f;
-	PayloadHeightOffset = 5.0f;
+	Character->ApplyBulletTag(SlowStrength);
 }

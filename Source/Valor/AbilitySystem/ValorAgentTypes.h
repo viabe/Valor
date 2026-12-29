@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "ValorAgentTypes.generated.h"
 
+class USkeletalMesh;
 class UValorAgentAbility;
 
 // 요원 스킬 칸. 키: C / Q / E / X(장르 공통 배치). 순서가 PlayerState 충전 배열의 번호다.
@@ -43,6 +44,32 @@ struct VALOR_API FValorAbilitySlotConfig
 	// 궁극기: 필요한 궁극기 포인트. 0이면 충전 횟수로 쓴다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent", meta=(ClampMin="0"))
 	int32 UltimatePointsRequired = 0;
+
+	// 라운드 중 재충전: 무료 충전을 쓴 뒤 이 시간(초)마다 하나씩, 무료 충전 수까지 다시 찬다. 0이면 없음.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent", meta=(ClampMin="0.0"))
+	float RechargeSeconds = 0.0f;
+
+	// 라운드 중 재충전: 적을 이만큼 처치하면 무료 충전 수까지 하나 다시 찬다. 0이면 없음.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent", meta=(ClampMin="0"))
+	int32 RechargeKills = 0;
+};
+
+// 요원의 3인칭 몸. 메시는 소프트 참조다: 가져온 캐릭터 에셋은 git에 없으므로, 없는 PC에서는 기본 마네킹으로 대신한다.
+USTRUCT(BlueprintType)
+struct VALOR_API FValorAgentBodyConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
+	TSoftObjectPtr<USkeletalMesh> Mesh;
+
+	// 메시 컴포넌트 배율. 가져온 리그는 뼈 좌표가 cm의 100배라 0.01이다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent", meta=(ClampMin="0.0001"))
+	float Scale = 0.01f;
+
+	// 메시 앞 방향 보정(도). 마네킹은 -90이지만 가져온 리그는 이미 앞(+X)을 본다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
+	float RelativeYaw = 0.0f;
 };
 
 /**
@@ -57,8 +84,21 @@ class VALOR_API UValorAgentDefinition : public UPrimaryDataAsset
 public:
 	const FValorAbilitySlotConfig& GetSlot(EValorAbilitySlot Slot) const;
 
+	// 몸 메시를 불러온다. 설정이 없거나 에셋이 이 PC에 없으면 nullptr(부르는 쪽이 기본 몸을 쓴다).
+	USkeletalMesh* LoadBodyMesh() const;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
 	FText DisplayName;
+
+	// 선택 화면에 보일 역할 한 줄과 요원 색(카드·스킬 효과).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
+	FText Role;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
+	FLinearColor Color = FLinearColor(0.35f, 0.95f, 0.8f, 1.0f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
+	FValorAgentBodyConfig Body;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
 	FValorAbilitySlotConfig Ability1;

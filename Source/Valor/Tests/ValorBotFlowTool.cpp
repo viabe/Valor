@@ -168,7 +168,7 @@ namespace ValorBotFlowTool
 				Bot->SetBotConfig(Bot->GetBehavior(), Bot->GetSkill());
 				BasePresses = Bot->GetTriggerPressCount();
 				FActorSpawnParameters Params;
-				Smoke = World->SpawnActor<AValorSmokeCloud_Canister>(AValorSmokeCloud_Canister::StaticClass(), Me->GetActorLocation() + (Forward * 600.0f), FRotator::ZeroRotator, Params);
+				Smoke = World->SpawnActor<AValorSmokeCloud>(AValorSmokeCloud::StaticClass(), Me->GetActorLocation() + (Forward * 600.0f), FRotator::ZeroRotator, Params);
 				SmokeStartLocation = BotLocation;
 				MaxStrafeDistance = 0.0f;
 				Step = 3;

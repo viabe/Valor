@@ -225,6 +225,15 @@ public:
 	// 서버 동기화 시간(초). 발사 시각, 스프레이 회복, 랙 보상이 모두 이 시간축을 쓴다.
 	double GetSynchronizedTime() const;
 
+	// 조준은 입력이므로 받아들이되, 서버가 아는 시점과 너무 다르면 서버 시점으로 바꾼다(총·칼·스킬 공용).
+	FRotator SanitizeAimRotation(const FRotator& ClaimedAim) const;
+
+	// 스킬을 손에 들거나 쓰는 중이라 무기를 쓸 수 없나.
+	bool IsHandBusyWithAbility() const;
+
+	// 스킬을 들거나 내려놓았다: 무기를 숨기거나 다시 꺼내고, 장전·조준·점사를 끊는다(무기 교체와 같은 처리).
+	void HandleAbilityHandChanged();
+
 	// 로컬 표시용: 현재 스프레이 평가(크로스헤어 탄퍼짐, 디버그 표시). 무기가 없으면 false.
 	bool GetCurrentSprayEvaluation(FValorSprayEvaluation& OutEvaluation, FValorShooterStance& OutStance) const;
 
@@ -399,9 +408,6 @@ private:
 	// 거부 사유를 기록한다. bSuspicious면 경고(연사 속도 위반 등 조작 의심), 아니면 상세 로그(탄창 끝 예측 초과 등 정상 상황).
 	void RejectShot(const TCHAR* Reason, bool bSuspicious);
 
-	// 조준은 입력이므로 받아들이되, 서버가 아는 시점과 너무 다르면 서버 시점으로 바꾼다(총·칼 공용).
-	FRotator SanitizeAimRotation(const FRotator& ClaimedAim) const;
-
 	// === 칼 공격 내부 ===
 
 	// 로컬 공격 루프(소유 클라/리슨 호스트): 버튼을 누르고 있는 동안 공격 간격마다 한 번씩 공격 요청을 만든다.
@@ -475,6 +481,9 @@ private:
 
 	// 장착 완료 시각(동기화 시간축) = 장착 시작 + 장착 시간.
 	double GetEquipReadyTime() const;
+
+	// 든 무기를 꺼내기 시작한 시각: 무기 교체 시각과 스킬을 놓은 시각 중 늦은 쪽.
+	double GetWeaponDrawStartTime() const;
 
 	// 서버 전용: 교체 요청 처리(원격 클라 RPC와 리슨 호스트 입력이 같이 쓴다).
 	void ProcessEquipRequestAuthority(EValorWeaponSlot Slot, float ClientRequestTime);

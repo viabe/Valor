@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Animation/ValorSkeletonBones.h"
 #include "ValorFirstPersonArmsAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -22,6 +23,9 @@ struct FValorArmsHandTargets
 
 	// true = 소총 대기 자세(양손으로 총을 쥔 손가락), false = 맨손 대기 자세(칼처럼 한 손만 쓸 때 왼팔).
 	bool bUseRiflePose = true;
+
+	// 스킬을 들고 있다: 스킬 대기 자세를 그대로 쓴다(손을 붙일 물건이 없으므로 IK도 없다).
+	bool bUseAbilityPose = false;
 };
 
 /**
@@ -44,31 +48,29 @@ struct FValorFirstPersonArmsProxy : public FAnimInstanceProxy
 	virtual bool Evaluate(FPoseContext& Output) override;
 
 private:
-	struct FArmBones
-	{
-		int32 Upper = INDEX_NONE;
-		int32 Lower = INDEX_NONE;
-		int32 Hand = INDEX_NONE;
-	};
-
 	void CacheBoneIndices(const USkeletalMesh* SkeletalMesh);
-	static void SolveArm(FCSPose<FCompactPose>& CSPose, const FArmBones& Arm, const FTransform& HandTargetCS);
+	static void SolveArm(FCSPose<FCompactPose>& CSPose, const ValorSkeleton::FArmBoneIndices& Arm, const FTransform& HandTargetCS);
 
 	// 기본 시퀀스(소유 애님 인스턴스의 UPROPERTY가 GC에서 지킨다).
 	const UAnimSequence* RiflePose = nullptr;
 	const UAnimSequence* IdlePose = nullptr;
+	const UAnimSequence* AbilityPose = nullptr;
 	float PoseTime = 0.0f;
 
 	FValorArmsHandTargets Targets;
 	FTransform GripPointCS = FTransform::Identity;
 	FVector LeftHandCS = FVector::ZeroVector;
 
-	FArmBones RightArm;
-	FArmBones LeftArm;
+	ValorSkeleton::FArmBoneIndices RightArm;
+	ValorSkeleton::FArmBoneIndices LeftArm;
 
-	// 오른손 GripPoint 소켓(템플릿에서는 middle_01_r 뼈에 달려 있다).
+	// 총 손잡이 기준점(GripPoint 축 규칙). 템플릿 팔은 middle_01_r 뼈의 GripPoint 소켓, 발로란트 팔은 R_WeaponPoint 뼈다.
 	int32 GripSocketBone = INDEX_NONE;
 	FTransform GripSocketLocal = FTransform::Identity;
+
+	// 발로란트 팔의 카메라 뼈와 참조 자세에서의 위치. 없으면(템플릿 팔) INDEX_NONE.
+	int32 CameraBone = INDEX_NONE;
+	FVector ReferenceCameraCS = FVector::ZeroVector;
 };
 
 /**
@@ -80,7 +82,7 @@ class VALOR_API UValorFirstPersonArmsAnimInstance : public UAnimInstance
 	GENERATED_BODY()
 
 public:
-	void SetPoses(UAnimSequence* InRiflePose, UAnimSequence* InIdlePose);
+	void SetPoses(UAnimSequence* InRiflePose, UAnimSequence* InIdlePose, UAnimSequence* InAbilityPose);
 	void SetHandTargets(const FValorArmsHandTargets& InTargets) { HandTargets = InTargets; }
 
 protected:
@@ -94,6 +96,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> IdlePose;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> AbilityPose;
 
 	FValorArmsHandTargets HandTargets;
 };

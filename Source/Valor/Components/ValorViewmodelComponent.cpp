@@ -1,8 +1,10 @@
 #include "Components/ValorViewmodelComponent.h"
 
+#include "AbilitySystem/Abilities/ValorAgentAbility.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/ValorFirstPersonArmsAnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/ValorAbilityCastComponent.h"
 #include "Components/ValorCharacterMovementComponent.h"
 #include "Components/ValorCombatComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -14,15 +16,64 @@
 
 namespace
 {
-	// First Person 템플릿(BP_FirstPersonCharacter)의 팔 메시 배치: 카메라 기준 (-30, 0, -151.33), 회전 0. 템플릿 크기 기준이다.
-	const FVector TemplateArmsOffset(-30.0f, 0.0f, -151.33f);
-
 	// 총 손잡이 프레임의 왼손 목표 소켓(가져온 총 14종 모두 있음).
 	const FName LeftHandTargetSocketName(TEXT("Left_Hand_Target"));
 
 	bool DoesSoftAssetExist(const FSoftObjectPath& Path)
 	{
 		return !Path.IsNull() && FPackageName::DoesPackageExist(Path.GetLongPackageName());
+	}
+
+	template <typename AssetType>
+	TSoftObjectPtr<AssetType> MakeSoftAsset(const TCHAR* PackagePath)
+	{
+		return TSoftObjectPtr<AssetType>(FSoftObjectPath(FString::Printf(TEXT("%s.%s"), PackagePath, *FPackageName::GetShortName(PackagePath))));
+	}
+
+	// 발로란트 팔(피닉스 1인칭). 소총 자세에서 잰 값(2026-12-29)이다. 뼈 좌표가 cm의 100배라 0.01배로 줄인다.
+	FValorFirstPersonArmsRig MakeValorantArmsRig()
+	{
+		FValorFirstPersonArmsRig Rig;
+		Rig.Mesh = MakeSoftAsset<USkeletalMesh>(TEXT("/Game/ValorantAsset/Characters/Phoenix/1P/FP_Phoenix_Skelmesh"));
+		Rig.RiflePose = MakeSoftAsset<UAnimSequence>(TEXT("/Game/ValorantAsset/Characters/Phoenix/1P/Animation/FP_Core_AK_S0_IdlePose"));
+		Rig.IdlePose = MakeSoftAsset<UAnimSequence>(TEXT("/Game/ValorantAsset/Characters/Phoenix/1P/Animation/FP_Core_Melee_Knife_IdlePose"));
+		Rig.AbilityPose = MakeSoftAsset<UAnimSequence>(TEXT("/Game/ValorantAsset/Characters/Phoenix/1P/Animation/FP_Core_Ability_IdlePose"));
+		Rig.Scale = 0.01f;
+
+		// 카메라 뼈(메시 원점 위 167.38cm)를 화면 카메라에 겹친다. 칼 자세는 여기서 끝이다(더 앞으로 옮기면 소매가 잘린 면이 화면에 들어온다).
+		const FVector CameraAligned(0.0f, 0.0f, -167.38f);
+		Rig.KnifeOffset = CameraAligned;
+
+		// 총: 원작 자세의 손잡이(26.9, 13.8, -19.2)와 우리 힙 위치(45, 27, -22)의 차이만큼 옮겨, 힙 자세에서 팔이 원작과 거의 같게 한다.
+		// 아래로는 7cm 더 내려 왼쪽 소매 끝이 화면 밖에 있게 한다(팔 길이 안이라 왼손은 그대로 닿는다).
+		Rig.RifleOffset = CameraAligned + FVector(18.0f, 13.0f, -10.0f);
+
+		// 우리 칼 자세(칼날 축 둘레 각도)와 원작 칼 자세의 차이. 돌리지 않으면 손목이 119도 비틀린다.
+		Rig.KnifeHandRollDegrees = -119.0f;
+
+		// 원작 밴달 자세의 왼손목(3.05, -0.32, 33.83) - 밴달 Left_Hand_Target(0, -5.34, 46.61).
+		Rig.LeftHandOffset = FVector(3.05f, 5.0f, -12.8f);
+		return Rig;
+	}
+
+	// First Person 템플릿 팔. 총 메시가 실물의 약 1.45배라 팔도 같은 비율로 키운다(손 크기가 총에 맞고 왼손이 총열 앞까지 닿는다).
+	FValorFirstPersonArmsRig MakeTemplateArmsRig()
+	{
+		FValorFirstPersonArmsRig Rig;
+		Rig.Mesh = MakeSoftAsset<USkeletalMesh>(TEXT("/Game/FirstPersonArms/Character/Mesh/SK_Mannequin_Arms"));
+		Rig.RiflePose = MakeSoftAsset<UAnimSequence>(TEXT("/Game/FirstPersonArms/Animations/FP_Rifle_Idle"));
+		Rig.IdlePose = MakeSoftAsset<UAnimSequence>(TEXT("/Game/FirstPersonArms/Animations/FP_Idle"));
+		Rig.Scale = 1.45f;
+
+		// 템플릿 배치(BP_FirstPersonCharacter: 카메라 기준 -30, 0, -151.33)를 팔 크기만큼 키우고, 어깨를 화면 밖에서 앞으로 당겨 총에 닿게 한다.
+		// 어깨는 카메라 가까이 화면 가장자리 밖에 있으므로 앞으로 당겨도 보이지 않는다(보이는 것은 팔뚝과 손).
+		Rig.RifleOffset = (FVector(-30.0f, 0.0f, -151.33f) * Rig.Scale) + FVector(35.0f, 0.0f, -6.0f);
+		Rig.KnifeOffset = Rig.RifleOffset;
+
+		// 템플릿 소총 자세에서 왼손목은 총 중심선보다 약 6.9cm 왼쪽(1.45배 → 약 10cm)이다. Left_Hand_Target은 총열 높이에 가까워
+		// 그대로면 손이 총 위를 덮어 쥐므로, 6cm 내려 총 아래를 받쳐 쥐게 한다(발로란트 자세).
+		Rig.LeftHandOffset = FVector(10.0f, 6.0f, 0.0f);
+		return Rig;
 	}
 }
 
@@ -31,6 +82,8 @@ UValorViewmodelComponent::UValorViewmodelComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	// 원격 캐릭터·서버에서는 쓰지 않으므로 기본은 꺼 두고, 로컬 플레이어일 때만 SetFirstPersonActive로 켠다.
 	PrimaryComponentTick.bStartWithTickEnabled = false;
+
+	ArmsRigs = {MakeValorantArmsRig(), MakeTemplateArmsRig()};
 }
 
 void UValorViewmodelComponent::SetFirstPersonActive(bool bActive)
@@ -61,12 +114,14 @@ void UValorViewmodelComponent::EnsureArmsComponent()
 
 	bArmsLoadAttempted = true;
 	USceneComponent* CameraComponent = GetAttachParent();
-	if (!CameraComponent || !DoesSoftAssetExist(ArmsMesh.ToSoftObjectPath()))
+	ActiveArmsRigIndex = ArmsRigs.IndexOfByPredicate([](const FValorFirstPersonArmsRig& Candidate) { return DoesSoftAssetExist(Candidate.Mesh.ToSoftObjectPath()); });
+	const FValorFirstPersonArmsRig* Rig = ArmsRigs.IsValidIndex(ActiveArmsRigIndex) ? &ArmsRigs[ActiveArmsRigIndex] : nullptr;
+	if (!CameraComponent || !Rig)
 	{
 		return;
 	}
 
-	USkeletalMesh* LoadedArmsMesh = ArmsMesh.LoadSynchronous();
+	USkeletalMesh* LoadedArmsMesh = Rig->Mesh.LoadSynchronous();
 	if (!LoadedArmsMesh)
 	{
 		return;
@@ -80,10 +135,9 @@ void UValorViewmodelComponent::EnsureArmsComponent()
 	ArmsComponent->SetCastShadow(false);
 	ArmsComponent->SetAnimInstanceClass(UValorFirstPersonArmsAnimInstance::StaticClass());
 
-	// 템플릿 배치를 팔 크기만큼 키우고(카메라 기준) 앞으로 당긴 뒤, 총과 같은 뷰모델 축소 배율을 적용한다(화면상 크기는 그대로).
-	const FVector ArmsLocation = (TemplateArmsOffset * ArmsScale) + ArmsShift;
-	ArmsComponent->SetRelativeLocation(ArmsLocation * ViewmodelScale);
-	ArmsComponent->SetRelativeScale3D(FVector(ArmsScale * ViewmodelScale));
+	// 실제 크기로 정한 배치에 총과 같은 뷰모델 축소 배율을 적용한다(화면상 크기는 그대로).
+	ArmsComponent->SetRelativeLocation(Rig->RifleOffset * ViewmodelScale);
+	ArmsComponent->SetRelativeScale3D(FVector(Rig->Scale * ViewmodelScale));
 
 	// 손 목표는 이 피벗의 이번 프레임 자세로 계산하므로, 팔 애니메이션은 피벗을 갱신한 뒤에 돈다.
 	ArmsComponent->AddTickPrerequisiteComponent(this);
@@ -91,9 +145,10 @@ void UValorViewmodelComponent::EnsureArmsComponent()
 
 	if (UValorFirstPersonArmsAnimInstance* ArmsInstance = Cast<UValorFirstPersonArmsAnimInstance>(ArmsComponent->GetAnimInstance()))
 	{
-		UAnimSequence* RiflePose = DoesSoftAssetExist(ArmsRiflePose.ToSoftObjectPath()) ? ArmsRiflePose.LoadSynchronous() : nullptr;
-		UAnimSequence* IdlePose = DoesSoftAssetExist(ArmsIdlePose.ToSoftObjectPath()) ? ArmsIdlePose.LoadSynchronous() : nullptr;
-		ArmsInstance->SetPoses(RiflePose, IdlePose);
+		UAnimSequence* RiflePose = DoesSoftAssetExist(Rig->RiflePose.ToSoftObjectPath()) ? Rig->RiflePose.LoadSynchronous() : nullptr;
+		UAnimSequence* IdlePose = DoesSoftAssetExist(Rig->IdlePose.ToSoftObjectPath()) ? Rig->IdlePose.LoadSynchronous() : nullptr;
+		UAnimSequence* AbilityPose = DoesSoftAssetExist(Rig->AbilityPose.ToSoftObjectPath()) ? Rig->AbilityPose.LoadSynchronous() : nullptr;
+		ArmsInstance->SetPoses(RiflePose, IdlePose, AbilityPose);
 	}
 }
 
@@ -112,12 +167,13 @@ void UValorViewmodelComponent::UpdateArms(const FActiveViewmodelItem* ActiveItem
 	}
 
 	UValorFirstPersonArmsAnimInstance* ArmsInstance = Cast<UValorFirstPersonArmsAnimInstance>(ArmsComponent->GetAnimInstance());
-	if (!bShowArms || !ArmsInstance)
+	if (!bShowArms || !ArmsInstance || !ArmsRigs.IsValidIndex(ActiveArmsRigIndex))
 	{
 		return;
 	}
 
 	// 피벗 = 총 손잡이 프레임(총 액터 루트가 피벗 원점에 그대로 붙어 있다).
+	const FValorFirstPersonArmsRig& Rig = ArmsRigs[ActiveArmsRigIndex];
 	const FTransform GripWorld = GetComponentTransform();
 	FValorArmsHandTargets Targets;
 	Targets.GripPointWorld = FTransform(ValorViewmodel::RigToArmsGripPointRotation()) * GripWorld;
@@ -128,7 +184,7 @@ void UValorViewmodelComponent::UpdateArms(const FActiveViewmodelItem* ActiveItem
 	if (WeaponMesh && WeaponMesh->DoesSocketExist(LeftHandTargetSocketName))
 	{
 		// 총열 아래 손잡이(Left_Hand_Target)를 왼손으로 잡는다. 보정은 총 리그 공간이므로 피벗 회전·배율을 그대로 받는다.
-		Targets.LeftHandWorld = WeaponMesh->GetSocketLocation(LeftHandTargetSocketName) + GripWorld.TransformVector(LeftHandOffset);
+		Targets.LeftHandWorld = WeaponMesh->GetSocketLocation(LeftHandTargetSocketName) + GripWorld.TransformVector(Rig.LeftHandOffset);
 		Targets.bLeftHand = true;
 		Targets.bUseRiflePose = true;
 	}
@@ -136,8 +192,50 @@ void UValorViewmodelComponent::UpdateArms(const FActiveViewmodelItem* ActiveItem
 	{
 		// 칼: 오른손만 쥐고 왼팔은 맨손 대기 자세 그대로.
 		Targets.bUseRiflePose = false;
+		const FQuat HandRoll(FVector::UpVector, FMath::DegreesToRadians(Rig.KnifeHandRollDegrees));
+		Targets.GripPointWorld = FTransform(ValorViewmodel::RigToArmsGripPointRotation()) * FTransform(HandRoll) * GripWorld;
 	}
 
+	// 팔 자세에 맞는 어깨 위치. 바뀔 때만 실제로 옮겨진다(같은 값이면 엔진이 갱신을 건너뛴다).
+	ArmsComponent->SetRelativeLocation((Targets.bUseRiflePose ? Rig.RifleOffset : Rig.KnifeOffset) * ViewmodelScale);
+
+	ArmsInstance->SetHandTargets(Targets);
+}
+
+void UValorViewmodelComponent::UpdateAbilityArms(const UValorAbilityCastComponent& CastComponent)
+{
+	UValorFirstPersonArmsAnimInstance* ArmsInstance = ArmsComponent ? Cast<UValorFirstPersonArmsAnimInstance>(ArmsComponent->GetAnimInstance()) : nullptr;
+	const UValorAgentAbility* Ability = CastComponent.GetActiveAbility();
+	if (!ArmsInstance || !Ability || !ArmsRigs.IsValidIndex(ActiveArmsRigIndex))
+	{
+		return;
+	}
+	if (!ArmsComponent->IsVisible())
+	{
+		ArmsComponent->SetVisibility(true);
+	}
+
+	const FValorAbilityHandState& State = CastComponent.GetEffectiveState();
+	const double Elapsed = GetWorld() && GetOwner() ? CastComponent.GetTime() - State.StartTime : 0.0;
+	FVector Offset = ArmsRigs[ActiveArmsRigIndex].KnifeOffset;
+	if (CastComponent.IsCasting())
+	{
+		// 시전: 짧게 앞으로 뻗었다가(0.1초) 남은 시간 동안 내려간다.
+		const double Duration = FMath::Max(0.1, static_cast<double>(State.EndTime - State.StartTime));
+		const double Push = FMath::Clamp(Elapsed / 0.1, 0.0, 1.0);
+		const double Lower = FMath::Clamp((Elapsed - 0.1) / Duration, 0.0, 1.0);
+		Offset += FVector(AbilityCastPushCm * Push, 0.0, -EquipDropCm * Lower * Lower);
+	}
+	else
+	{
+		const double Raise = FMath::Clamp(Elapsed / FMath::Max(0.05, static_cast<double>(Ability->GetCastConfig().EquipSeconds)), 0.0, 1.0);
+		Offset.Z -= EquipDropCm * (1.0 - ValorViewmodel::EquipRaiseAlpha(static_cast<float>(Raise)));
+	}
+	ArmsComponent->SetRelativeLocation(Offset * ViewmodelScale);
+
+	FValorArmsHandTargets Targets;
+	Targets.bUseRiflePose = false;
+	Targets.bUseAbilityPose = true;
 	ArmsInstance->SetHandTargets(Targets);
 }
 
@@ -193,6 +291,15 @@ void UValorViewmodelComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 
 	const AValorCharacter* Character = Cast<AValorCharacter>(GetOwner());
 	const UValorCombatComponent* CombatComponent = Character ? Character->GetCombatComponent() : nullptr;
+	const UValorAbilityCastComponent* CastComponent = Character ? Character->GetAbilityCastComponent() : nullptr;
+	if (bFirstPersonActive && CastComponent && CastComponent->IsHandBusy())
+	{
+		// 무기는 전투 컴포넌트가 숨겼다. 놓으면 꺼내는 동작을 처음부터 보여 준다.
+		LastActiveItem.Reset();
+		UpdateAbilityArms(*CastComponent);
+		return;
+	}
+
 	FActiveViewmodelItem ActiveItem;
 	if (!bFirstPersonActive || !CombatComponent || !ResolveActiveItem(*CombatComponent, ActiveItem))
 	{

@@ -70,6 +70,8 @@ class VALOR_API AValorPlayerController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	AValorPlayerController();
+
 	// 피격 방향 표시 1건(로컬 전용 기록).
 	struct FDamageIndicator
 	{
@@ -90,6 +92,21 @@ public:
 	// 섬광에 눈이 부심(서버가 시선·가림으로 시간을 정해 이 플레이어에게만 보낸다). 화면 연출만 한다.
 	UFUNCTION(Client, Reliable)
 	void ClientFlashed(float Seconds);
+
+	// 어지러움·근시에 걸림(서버가 이 플레이어에게만 보낸다). 화면 연출이고, 어지러움의 감속은 서버가 따로 건다.
+	UFUNCTION(Client, Reliable)
+	void ClientDazed(float Seconds);
+
+	UFUNCTION(Client, Reliable)
+	void ClientNearsighted(float Seconds);
+
+	class UValorViewEffectsComponent* GetViewEffects() const { return ViewEffects; }
+
+	// 스킬 지도 위 커서가 가리키는 곳(월드 XY). 지도가 없거나 커서가 지도 밖이면 false.
+	bool GetAbilityMapCursor(FVector2D& OutLocation) const;
+
+	// 메뉴·스킬 지도가 열려 있으면 커서를 켠다. 상태가 바뀔 때마다 부른다.
+	void RefreshCursorMode();
 
 	// 지금 눈부심 세기(0~1). 처음 70%는 하얗게 가득, 남은 시간에 걸쳐 걷힌다.
 	float GetFlashAlpha() const;
@@ -424,7 +441,7 @@ public:
 	UFUNCTION(Exec)
 	void ValorUltPoints(int32 Points);
 
-	// ValorAgent Flare: 요원을 바꾼다(요원 선택 화면 전 개발용).
+	// ValorAgent Omen: 경기 중에 요원을 바꾼다(개발용).
 	UFUNCTION(Exec)
 	void ValorAgent(const FString& AgentName);
 
@@ -536,8 +553,10 @@ private:
 	void CommitMenuName();
 
 	// 캔버스 HUD 클릭 영역용 커서 모드(구매 메뉴·요원 선택 창·설정 창이 같이 쓴다). 하나라도 열려 있으면 커서를 켠다.
-	void RefreshCursorMode();
 	void ApplyCursorMode(bool bCursor);
+
+	UPROPERTY(VisibleAnywhere, Category="Valor|View")
+	TObjectPtr<class UValorViewEffectsComponent> ViewEffects;
 
 	double FlashStartTime = -1.0;
 	float FlashSeconds = 0.0f;

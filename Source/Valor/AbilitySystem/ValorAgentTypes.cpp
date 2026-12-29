@@ -1,5 +1,8 @@
 #include "AbilitySystem/ValorAgentTypes.h"
 
+#include "Engine/SkeletalMesh.h"
+#include "Misc/PackageName.h"
+
 const FValorAbilitySlotConfig& UValorAgentDefinition::GetSlot(EValorAbilitySlot Slot) const
 {
 	switch (Slot)
@@ -9,6 +12,16 @@ const FValorAbilitySlotConfig& UValorAgentDefinition::GetSlot(EValorAbilitySlot 
 	case EValorAbilitySlot::Signature: return Signature;
 	default: return Ultimate;
 	}
+}
+
+USkeletalMesh* UValorAgentDefinition::LoadBodyMesh() const
+{
+	// 없는 에셋을 그냥 불러오면 스폰마다 로드 실패 경고가 쌓이므로 패키지가 있는지 먼저 본다.
+	if (Body.Mesh.IsNull() || !FPackageName::DoesPackageExist(Body.Mesh.ToSoftObjectPath().GetLongPackageName()))
+	{
+		return nullptr;
+	}
+	return Body.Mesh.LoadSynchronous();
 }
 
 namespace ValorAbilityRules

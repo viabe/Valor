@@ -8,6 +8,7 @@
 #include "AbilitySystem/ValorDamageTypes.h"
 #include "AbilitySystem/ValorGameplayTags.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/ValorAbilityCastComponent.h"
 #include "Components/ValorCameraComponent.h"
 #include "Components/ValorViewmodelComponent.h"
 #include "Components/ValorCharacterMovementComponent.h"
@@ -367,7 +368,7 @@ void UValorCombatComponent::TryFireLocalShot()
 
 	// 예약된 다음 발(연사·점사·탭 버퍼)이 사망 뒤에 불려도 쏘지 않는다. 서버도 State.Dead 태그로 따로 거부한다.
 	// 경기 단계가 막으면(경기 종료, 설정에 따라 구매 단계) 쏘지 않는다(서버도 같은 GameState 값으로 거부한다).
-	if (!OwnerCharacter->IsAlive() || !IsFireAllowedByMatch() || AValorSpike::IsCharacterUsingSpike(*OwnerCharacter))
+	if (!OwnerCharacter->IsAlive() || !IsFireAllowedByMatch() || AValorSpike::IsCharacterUsingSpike(*OwnerCharacter) || IsHandBusyWithAbility())
 	{
 		bFireShotBuffered = false;
 		return;
@@ -1300,8 +1301,33 @@ float UValorCombatComponent::GetEquipDurationForSlot(EValorWeaponSlot Slot) cons
 
 double UValorCombatComponent::GetEquipReadyTime() const
 {
+	// 스킬을 쓴 뒤에는 손이 빈 시각부터 무기를 다시 꺼낸다. 스킬을 든 동안에는 끝나지 않는다.
 	const FValorEquipState& State = GetEffectiveEquipState();
-	return static_cast<double>(State.EquipStartTime) + static_cast<double>(GetEquipDurationForSlot(State.ActiveSlot));
+	return GetWeaponDrawStartTime() + static_cast<double>(GetEquipDurationForSlot(State.ActiveSlot));
+}
+
+double UValorCombatComponent::GetWeaponDrawStartTime() const
+{
+	const UValorAbilityCastComponent* CastComponent = OwnerCharacter ? OwnerCharacter->GetAbilityCastComponent() : nullptr;
+	const double EquipStartTime = GetEffectiveEquipState().EquipStartTime;
+	return CastComponent ? FMath::Max(EquipStartTime, CastComponent->GetHandFreeTime()) : EquipStartTime;
+}
+
+bool UValorCombatComponent::IsHandBusyWithAbility() const
+{
+	const UValorAbilityCastComponent* CastComponent = OwnerCharacter ? OwnerCharacter->GetAbilityCastComponent() : nullptr;
+	return CastComponent && CastComponent->IsHandBusy();
+}
+
+void UValorCombatComponent::HandleAbilityHandChanged()
+{
+	if (IsValid(EquippedWeapon))
+	{
+		EquippedWeapon->CancelBurst();
+	}
+	RefreshActiveEquipment();
+	HandleActiveEquipmentChanged(nullptr);
+	RefreshADSOnLocalClient();
 }
 
 bool UValorCombatComponent::IsEquipReady() const
@@ -1318,7 +1344,7 @@ float UValorCombatComponent::GetEquipProgress() const
 		return 1.0f;
 	}
 
-	return FMath::Clamp(static_cast<float>((GetSynchronizedTime() - State.EquipStartTime) / Duration), 0.0f, 1.0f);
+	return static_cast<float>(FMath::Clamp((GetSynchronizedTime() - GetWeaponDrawStartTime()) / Duration, 0.0, 1.0));
 }
 
 FText UValorCombatComponent::GetSlotDisplayName(EValorWeaponSlot Slot) const
@@ -1340,6 +1366,13 @@ FText UValorCombatComponent::GetSlotDisplayName(EValorWeaponSlot Slot) const
 
 float UValorCombatComponent::GetEquipMoveSpeedMultiplier() const
 {
+	// 제자리에 묶이는 스킬을 쓰는 중. 장착 속도와 같은 길로 이동 요청에 실려 서버와 맞는다.
+	const UValorAbilityCastComponent* CastComponent = OwnerCharacter ? OwnerCharacter->GetAbilityCastComponent() : nullptr;
+	if (CastComponent && CastComponent->IsRooted())
+	{
+		return 0.0f;
+	}
+
 	if (EquippedWeapon)
 	{
 		return EquippedWeapon->GetMoveSpeedMultiplier(IsADSForGameplay());
@@ -1358,6 +1391,8 @@ void UValorCombatComponent::RefreshActiveEquipment()
 {
 	const EValorWeaponSlot ActiveSlot = GetEffectiveEquipState().ActiveSlot;
 	AValorWeaponBase* NewActiveWeapon = GetWeaponInSlot(ActiveSlot);
+	// 스킬을 든 손에는 무기가 보이지 않는다.
+	const bool bHandBusy = IsHandBusyWithAbility();
 
 	// 손에 든 것만 보이고 나머지는 숨긴다. 발로란트 3인칭 모델도 집어넣은 무기를 몸에 그리지 않는다.
 	// 숨김은 각 머신이 같은 장착 상태로 직접 계산한다(복제되는 액터 숨김 플래그를 쓰면 소유 클라의 교체 예측을 서버 값이 덮는다).
@@ -1365,13 +1400,13 @@ void UValorCombatComponent::RefreshActiveEquipment()
 	{
 		if (IsValid(SlotWeapon))
 		{
-			SlotWeapon->SetHolstered(SlotWeapon != NewActiveWeapon);
+			SlotWeapon->SetHolstered(bHandBusy || SlotWeapon != NewActiveWeapon);
 		}
 	}
 
 	if (IsValid(MeleeWeapon))
 	{
-		MeleeWeapon->SetHolstered(ActiveSlot != EValorWeaponSlot::Melee);
+		MeleeWeapon->SetHolstered(bHandBusy || ActiveSlot != EValorWeaponSlot::Melee);
 	}
 
 	AValorWeaponBase* PreviousWeapon = EquippedWeapon;
@@ -2000,7 +2035,7 @@ void UValorCombatComponent::TryLocalMeleeAttack()
 	World->GetTimerManager().ClearTimer(LocalFireTimerHandle);
 
 	// 총과 같은 차단 조건(사망, 경기 단계, 스파이크 사용 중). 서버도 같은 값으로 거부한다.
-	if (!OwnerCharacter->IsAlive() || !IsFireAllowedByMatch() || AValorSpike::IsCharacterUsingSpike(*OwnerCharacter) || !IsMeleeActive())
+	if (!OwnerCharacter->IsAlive() || !IsFireAllowedByMatch() || AValorSpike::IsCharacterUsingSpike(*OwnerCharacter) || IsHandBusyWithAbility() || !IsMeleeActive())
 	{
 		bFireShotBuffered = false;
 		return;

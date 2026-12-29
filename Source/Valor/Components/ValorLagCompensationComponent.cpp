@@ -1,8 +1,11 @@
 #include "ValorLagCompensationComponent.h"
 
+#include "Animation/ValorSkeletonBones.h"
+#include "AnimationRuntime.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/Character.h"
 #include "HAL/IConsoleManager.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -169,8 +172,12 @@ UValorLagCompensationComponent::UValorLagCompensationComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	SetIsReplicatedByDefault(false);
 
-	HeadBoneNames = {TEXT("head")};
-	LegBoneKeywords = {TEXT("thigh"), TEXT("calf"), TEXT("foot"), TEXT("ball")};
+	// 마네킹과 발로란트 스켈레톤의 이름을 모두 담은 공용 이름표에서 가져온다.
+	HeadBoneNames.Append(ValorSkeleton::GetHeadBoneNames());
+	for (const TCHAR* Keyword : ValorSkeleton::GetLegBoneKeywords())
+	{
+		LegBoneKeywords.Add(Keyword);
+	}
 }
 
 void UValorLagCompensationComponent::BeginPlay()
@@ -253,12 +260,51 @@ void UValorLagCompensationComponent::AddShape(const FValorLagCompHitShape& Shape
 	HitShapes.Add(PaddedShape);
 }
 
+bool UValorLagCompensationComponent::BuildAgentHitShapes(const USkeletalMeshComponent& Mesh)
+{
+	const USkeletalMesh* SkeletalMesh = Mesh.GetSkeletalMeshAsset();
+	const double ComponentScale = Mesh.GetRelativeScale3D().X;
+	if (!SkeletalMesh || ComponentScale <= UE_SMALL_NUMBER || !ValorSkeleton::HasAgentHitBones(SkeletalMesh->GetRefSkeleton()))
+	{
+		return false;
+	}
+
+	const FReferenceSkeleton& RefSkeleton = SkeletalMesh->GetRefSkeleton();
+	for (const ValorSkeleton::FHitCapsule& Capsule : ValorSkeleton::GetAgentHitCapsules())
+	{
+		const int32 BoneIndex = RefSkeleton.FindBoneIndex(Capsule.Bone);
+		const FTransform BoneCS = FAnimationRuntime::GetComponentSpaceTransformRefPose(RefSkeleton, BoneIndex);
+		const FTransform EndCS = FAnimationRuntime::GetComponentSpaceTransformRefPose(RefSkeleton, RefSkeleton.FindBoneIndex(Capsule.EndBone));
+
+		// 표는 cm인데 이 리그는 뼈 공간 단위가 cm가 아니다(뼈 배율 100 x 컴포넌트 배율 0.01). 뼈 공간으로 바꾸면 배율이 상쇄된다.
+		const FVector Start = BoneCS.InverseTransformPosition(BoneCS.GetLocation() + (Capsule.StartOffsetCm / ComponentScale));
+		const FVector End = BoneCS.InverseTransformPosition(EndCS.GetLocation() + (Capsule.EndOffsetCm / ComponentScale));
+		const FVector Axis = End - Start;
+
+		FValorLagCompHitShape Shape;
+		Shape.BoneName = Capsule.Bone;
+		Shape.BoneIndex = BoneIndex;
+		Shape.HitZone = ClassifyBone(Capsule.Bone);
+		Shape.ShapeType = EValorHitShapeType::Capsule;
+		Shape.Radius = static_cast<float>(Capsule.RadiusCm / (ComponentScale * BoneCS.GetMaximumAxisScale()));
+		Shape.HalfLength = static_cast<float>(Axis.Size() * 0.5);
+		Shape.LocalTransform = FTransform(Axis.IsNearlyZero() ? FQuat::Identity : FRotationMatrix::MakeFromZ(Axis).ToQuat(), (Start + End) * 0.5);
+		AddShape(Shape);
+	}
+	return true;
+}
+
 void UValorLagCompensationComponent::RebuildHitShapes()
 {
 	HitShapes.Reset();
 	SnapshotHistory.Reset();
 
 	const USkeletalMeshComponent* Mesh = GetPoseMesh();
+	if (Mesh && BuildAgentHitShapes(*Mesh))
+	{
+		return;
+	}
+
 	const UPhysicsAsset* PhysicsAsset = Mesh ? Mesh->GetPhysicsAsset() : nullptr;
 	if (PhysicsAsset)
 	{

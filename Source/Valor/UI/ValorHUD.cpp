@@ -187,6 +187,7 @@ void AValorHUD::DrawHUD()
 			DrawCredits(TextUIScale);
 			DrawAbilityBar(CenterX, TextUIScale);
 		}
+		DrawHeldAbility(CenterX, CenterY, TextUIScale);
 		// 설정 창이 열려 있으면 그 아래 창(상점·요원 선택)은 그리지 않는다(클릭 영역이 겹치지 않게).
 		if (!IsSettingsMenuOpen())
 		{
@@ -1694,41 +1695,6 @@ void AValorHUD::DrawSpikeStatus(float CenterX, float CenterY, float UIScale)
 	}
 }
 
-void AValorHUD::DrawAbilityBar(float CenterX, float UIScale)
-{
-	const AValorPlayerState* ValorPlayerState = PlayerOwner ? PlayerOwner->GetPlayerState<AValorPlayerState>() : nullptr;
-	const UValorAgentDefinition* Agent = ValorPlayerState ? ValorPlayerState->GetAgent() : nullptr;
-	if (!Agent || !GEngine)
-	{
-		return;
-	}
-
-	// 네 칸을 아래 가운데에 나란히: [키] 이름 / 충전(궁극기는 포인트/필요).
-	static const TCHAR* const SlotKeys[] = {TEXT("C"), TEXT("Q"), TEXT("E"), TEXT("X")};
-	const float BoxWidth = 120.0f * UIScale;
-	const float BoxHeight = 46.0f * UIScale;
-	const float Gap = 8.0f * UIScale;
-	const float TotalWidth = (BoxWidth * ValorAbilityRules::SlotCount) + (Gap * (ValorAbilityRules::SlotCount - 1));
-	const float Top = Canvas->ClipY - BoxHeight - (16.0f * UIScale);
-	UFont* SmallFont = GEngine->GetSmallFont();
-
-	for (int32 SlotIndex = 0; SlotIndex < ValorAbilityRules::SlotCount; ++SlotIndex)
-	{
-		const EValorAbilitySlot Slot = static_cast<EValorAbilitySlot>(SlotIndex);
-		const FValorAbilitySlotConfig& Config = Agent->GetSlot(Slot);
-		const bool bUltimate = Config.UltimatePointsRequired > 0;
-		const int32 Charges = ValorPlayerState->GetAbilityCharges(Slot);
-		const bool bReady = bUltimate ? ValorPlayerState->GetUltimatePoints() >= Config.UltimatePointsRequired : Charges > 0;
-		const FString Amount = bUltimate ? FString::Printf(TEXT("%d/%d"), ValorPlayerState->GetUltimatePoints(), Config.UltimatePointsRequired) : FString::Printf(TEXT("x%d"), Charges);
-
-		const float X = CenterX - (TotalWidth * 0.5f) + (SlotIndex * (BoxWidth + Gap));
-		DrawRect2D(bReady ? FLinearColor(0.1f, 0.45f, 0.4f, 1.0f) : FLinearColor::Black, X, Top, BoxWidth, BoxHeight, bReady ? 0.75f : 0.45f);
-		const FLinearColor TextColor = bReady ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 1.0f);
-		DrawShadowedText(FString::Printf(TEXT("%s  %s"), SlotKeys[SlotIndex], *Config.DisplayName.ToString().ToUpper()), TextColor, X + (6.0f * UIScale), Top + (4.0f * UIScale), SmallFont, UIScale, 0.0f);
-		DrawShadowedText(Amount, bReady ? FLinearColor(0.95f, 0.9f, 0.6f, 1.0f) : TextColor, X + BoxWidth - (6.0f * UIScale), Top + BoxHeight - (20.0f * UIScale), SmallFont, UIScale, 1.0f);
-	}
-}
-
 void AValorHUD::DrawRevealedEnemies(float UIScale)
 {
 	const AValorPlayerState* ValorPlayerState = PlayerOwner ? PlayerOwner->GetPlayerState<AValorPlayerState>() : nullptr;
@@ -1797,7 +1763,7 @@ void AValorHUD::DrawAgentSelect(float CenterX, float UIScale)
 	// 요원 카드: 이름 + 스킬 네 칸. 클릭 = 고르기.
 	const TArray<TSubclassOf<UValorAgentDefinition>>& Roster = ValorGameState->GetAgentRoster();
 	const float CardWidth = 220.0f * UIScale;
-	const float CardHeight = 170.0f * UIScale;
+	const float CardHeight = 200.0f * UIScale;
 	const float Gap = 14.0f * UIScale;
 	const float FitScale = FMath::Min(1.0f, (Canvas->ClipX * 0.96f) / FMath::Max(1.0f, (Roster.Num() * (CardWidth + Gap)) - Gap));
 	const float W = CardWidth * FitScale;
@@ -1820,9 +1786,11 @@ void AValorHUD::DrawAgentSelect(float CenterX, float UIScale)
 		const FString* TakenBy = LockedByTeam.Find(Roster[Index].Get());
 		FLinearColor Background = bMine ? FLinearColor(0.1f, 0.45f, 0.4f, 1.0f) : FLinearColor(0.18f, 0.18f, 0.2f, 1.0f);
 		DrawRect2D(Background, X, CardY, W, H, TakenBy ? 0.4f : 0.95f);
+		DrawRect2D(Agent->Color, X, CardY, W, 4.0f * UIScale, TakenBy ? 0.4f : 1.0f);
 
 		float Y = CardY + (8.0f * UIScale);
 		Y += DrawShadowedText(Agent->DisplayName.ToString().ToUpper(), TakenBy ? FLinearColor(0.5f, 0.5f, 0.5f, 1.0f) : FLinearColor::White, X + (10.0f * UIScale), Y, MediumFont, 1.1f * FitScale * UIScale, 0.0f);
+		Y += DrawShadowedText(Agent->Role.ToString().ToUpper(), TakenBy ? FLinearColor(0.5f, 0.5f, 0.5f, 1.0f) : Agent->Color, X + (10.0f * UIScale), Y, SmallFont, FitScale * UIScale, 0.0f);
 		Y += 6.0f * UIScale;
 		for (int32 SlotIndex = 0; SlotIndex < ValorAbilityRules::SlotCount; ++SlotIndex)
 		{

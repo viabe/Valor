@@ -17,15 +17,18 @@
 #include "UnrealClient.h"
 #include "ValorCharacter.h"
 #include "ValorGameState.h"
-#include "World/ValorAbilityActor.h"
+#include "AbilitySystem/Abilities/ValorAgentKits.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/ValorAbilityCastComponent.h"
+#include "Engine/SkeletalMesh.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 // =====================================================================================================
-// 개발 도구: 요원 선택과 새 요원 확인(혼자 + 봇, 단독 실행 = 서버 권한)
+// 개발 도구: 요원 선택 확인(혼자 + 봇, 단독 실행 = 서버 권한)
 // 접속 대기 중 봇 둘(아군 A, 적 B)을 넣고, 요원 선택 단계에서 실제 마우스로 카드를 골라 LOCK IN 한다.
-//   아군 봇이 먼저 확정한 요원은 고를 수 없음, 모두 확정하면 바로 1라운드, 고른 요원의 스킬이 생김.
-//   그다음 Cinder 화염탄으로 적 봇에 지속 피해, Rook 넓은 정찰(궁극기)로 적 표시를 확인한다.
+//   아군 봇이 먼저 확정한 요원은 고를 수 없음, 모두 확정하면 바로 1라운드, 고른 요원의 외형과 스킬이 생김.
+//   스킬 하나하나는 Valor.Tools.AgentKits가 확인한다.
 // 저장 위치: Saved/AgentSelect. 로그는 SELECT로 시작한다.
 // 실행:
 //   UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=Match?PreMatchTime=12?SelectTime=30?BuyTime=40?RoundTime=3?RoundEndTime=2"
@@ -199,9 +202,9 @@ namespace ValorAgentSelectTool
 				// 아군이 확정한 요원 카드는 클릭 영역이 없다(고를 수 없음).
 				const FString TakenBox = FString::Printf(TEXT("SelectAgent_%d"), TeammateAgentIndex);
 				Expect(TeammateAgentIndex != INDEX_NONE && !Controller->GetHUD()->GetHitBoxWithName(*TakenBox), TEXT("아군이 확정한 요원은 고를 수 없음"));
-				const int32 CinderIndex = RosterIndexOf(*GameState, TEXT("Cinder"));
-				const FString CinderBox = FString::Printf(TEXT("SelectAgent_%d"), CinderIndex);
-				Expect(MoveMouseToHitBox(Controller, *CinderBox), TEXT("Cinder 카드 클릭 영역"));
+				const int32 PhoenixIndex = RosterIndexOf(*GameState, TEXT("Phoenix"));
+				const FString PhoenixBox = FString::Printf(TEXT("SelectAgent_%d"), PhoenixIndex);
+				Expect(MoveMouseToHitBox(Controller, *PhoenixBox), TEXT("Phoenix 카드 클릭 영역"));
 				Step = 3;
 				Wait(0.3);
 				return false;
@@ -215,7 +218,7 @@ namespace ValorAgentSelectTool
 
 			case 4:
 				Test->AddInfo(FString::Printf(TEXT("SELECT picked: %s locked=%d"), PlayerState->GetAgent() ? *PlayerState->GetAgent()->DisplayName.ToString() : TEXT("none"), PlayerState->IsAgentLocked() ? 1 : 0));
-				Expect(PlayerState->GetAgent() && PlayerState->GetAgent()->DisplayName.ToString() == TEXT("Cinder") && !PlayerState->IsAgentLocked(), TEXT("클릭으로 Cinder 선택(아직 확정 전)"));
+				Expect(PlayerState->GetAgent() && PlayerState->GetAgent()->DisplayName.ToString() == TEXT("Phoenix") && !PlayerState->IsAgentLocked(), TEXT("클릭으로 Phoenix 선택(아직 확정 전)"));
 				Expect(MoveMouseToHitBox(Controller, TEXT("LockIn")), TEXT("LOCK IN 버튼"));
 				Step = 5;
 				Wait(0.3);
@@ -255,94 +258,20 @@ namespace ValorAgentSelectTool
 			{
 				Test->AddInfo(FString::Printf(TEXT("SELECT round1: agent=%s selectOpen=%d cursor=%d"), PlayerState->GetAgent() ? *PlayerState->GetAgent()->DisplayName.ToString() : TEXT("none"),
 					Controller->IsAgentSelectOpen() ? 1 : 0, Controller->bShowMouseCursor ? 1 : 0));
-				Expect(PlayerState->GetAgent() && PlayerState->GetAgent()->DisplayName.ToString() == TEXT("Cinder"), TEXT("1라운드: 확정한 요원"));
+				Expect(PlayerState->GetAgent() && PlayerState->GetAgent()->DisplayName.ToString() == TEXT("Phoenix"), TEXT("1라운드: 확정한 요원"));
 				Expect(!Controller->IsAgentSelectOpen() && !Controller->bShowMouseCursor, TEXT("선택 창이 닫힘"));
 
-				// Cinder 화염탄: 적 봇을 앞 5m에 세우고 발치로 던진다.
-				PlayerState->SetCredits(9000);
-				Controller->ServerBuyAbility(1);
-				if (Enemy)
-				{
-					const FVector Forward = FRotator(0.0f, Controller->GetControlRotation().Yaw, 0.0f).Vector();
-					Enemy->TeleportTo(Character->GetActorLocation() + (Forward * 500.0f), (-Forward).Rotation());
-				}
+				const USkeletalMesh* Body = Character->GetMesh()->GetSkeletalMeshAsset();
+				const UValorAgentAbility* Curve = Character->GetAbilityCastComponent()->GetAbilityForSlot(EValorAbilitySlot::Signature);
+				Test->AddInfo(FString::Printf(TEXT("SELECT body=%s signature=%s E=%d"), *GetNameSafe(Body), *GetNameSafe(Curve), PlayerState->GetAbilityCharges(EValorAbilitySlot::Signature)));
+				Expect(Body && Body->GetName() == TEXT("Phoenix3P"), TEXT("고른 요원의 외형"));
+				Expect(Curve && Curve->IsA<UValorAbility_SunCurve>() && PlayerState->GetAbilityCharges(EValorAbilitySlot::Signature) == 1, TEXT("고른 요원의 스킬, 시그니처 무료 1"));
+				Expect(!Enemy || (Enemy->GetMesh()->GetSkeletalMeshAsset() && Enemy->GetAgentClass()), TEXT("적 봇도 자기 요원의 외형"));
+				Capture(TEXT("RoundStart"));
 				Step = 8;
 				Wait(0.5);
 				return false;
 			}
-
-			case 8:
-			{
-				if (!Enemy)
-				{
-					Test->AddError(TEXT("SELECT 적 봇이 없습니다."));
-					return true;
-				}
-				FVector Eye;
-				FRotator Unused;
-				Character->GetActorEyesViewPoint(Eye, Unused);
-				const FVector Feet = Enemy->GetActorLocation() - FVector(0.0f, 0.0f, Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-				Controller->SetControlRotation((Feet - Eye).Rotation());
-				EnemyHealthBefore = Enemy->GetAbilitySystemComponent()->GetNumericAttribute(UValorCombatAttributeSet::GetHealthAttribute());
-				Tap(EKeys::Q);
-				Step = 90;
-				return false;
-			}
-
-			case 90:
-			{
-				// 화염탄이 튕기다 멈춘 자리에 화염 지대가 생기면 적 봇을 그 안에 세운다(튕긴 위치는 물리 결과라 테스트는 지대 피해만 본다).
-				AValorAbilityActor* Zone = nullptr;
-				for (TActorIterator<AValorAbilityActor> It(World); It; ++It)
-				{
-					if (It->GetClass()->GetName().Contains(TEXT("DamageZone")))
-					{
-						Zone = *It;
-					}
-				}
-				if (!Zone)
-				{
-					return false;
-				}
-				if (Enemy)
-				{
-					Enemy->TeleportTo(Zone->GetActorLocation() + FVector(0.0f, 0.0f, Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0f), Enemy->GetActorRotation());
-				}
-				Step = 9;
-				Wait(1.5);
-				return false;
-			}
-
-			case 9:
-			{
-				const float EnemyHealth = Enemy ? Enemy->GetAbilitySystemComponent()->GetNumericAttribute(UValorCombatAttributeSet::GetHealthAttribute()) : -1.0f;
-				Test->AddInfo(FString::Printf(TEXT("SELECT firebomb: enemy health %.0f -> %.0f alive=%d Q charges=%d"), EnemyHealthBefore, EnemyHealth, Enemy && Enemy->IsAlive() ? 1 : 0, PlayerState->GetAbilityCharges(EValorAbilitySlot::Ability2)));
-				for (TActorIterator<AValorAbilityActor> It(World); It; ++It)
-				{
-					Test->AddInfo(FString::Printf(TEXT("SELECT   ability actor %s at %s, %.0fcm from enemy"), *It->GetClass()->GetName(), *It->GetActorLocation().ToCompactString(),
-						Enemy ? FVector::Dist(It->GetActorLocation(), Enemy->GetActorLocation()) : -1.0f));
-				}
-				Expect(Enemy && (EnemyHealth < EnemyHealthBefore || !Enemy->IsAlive()), TEXT("Cinder 화염탄: 적 봇에 지속 피해"));
-				Capture(TEXT("Firebomb"));
-				Controller->ValorAgent(TEXT("Rook"));
-				Controller->ValorUltPoints(6);
-				Step = 10;
-				Wait(0.5);
-				return false;
-			}
-
-			case 10:
-				Tap(EKeys::X);
-				Step = 11;
-				Wait(0.5);
-				return false;
-
-			case 11:
-				Test->AddInfo(FString::Printf(TEXT("SELECT watchtower: agent=%s enemyRevealed=%d ult=%d"), PlayerState->GetAgent() ? *PlayerState->GetAgent()->DisplayName.ToString() : TEXT("none"),
-					Enemy && Enemy->IsRevealedTo(EValorTeam::TeamA) ? 1 : 0, PlayerState->GetUltimatePoints()));
-				Expect(!Enemy || !Enemy->IsAlive() || Enemy->IsRevealedTo(EValorTeam::TeamA), TEXT("Rook 넓은 정찰: 적 표시"));
-				Step = 12;
-				return false;
 
 			default:
 				Test->AddInfo(FString::Printf(TEXT("SELECT 캡처 저장 위치: %s"), *OutputDirectory));
@@ -376,7 +305,6 @@ namespace ValorAgentSelectTool
 		double WaitUntil = 0.0;
 		int32 TeammateAgentIndex = INDEX_NONE;
 		int32 LockAttempts = 0;
-		float EnemyHealthBefore = 0.0f;
 		FKey PendingRelease;
 	};
 }

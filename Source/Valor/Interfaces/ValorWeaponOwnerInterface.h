@@ -31,6 +31,9 @@ public:
 	// 3인칭 손 소켓 공간에서 총 리그(Z = 총구, Y = 아래, X = 왼쪽)의 회전. 손 뼈 축이 총 리그 축과 다르므로 이 회전으로 맞춘다.
 	virtual FQuat GetThirdPersonWeaponRotation() const { return FQuat::Identity; }
 
+	// 3인칭 손 소켓 공간에서 총 손잡이의 위치(cm). 부착점이 손바닥 소켓이면 0, 손목 뼈면 손목에서 손바닥까지의 거리다.
+	virtual FVector GetThirdPersonWeaponOffset() const { return FVector::ZeroVector; }
+
 	// 총기 발사나 조준 계산에서 사용할 현재 시점 정보를 제공한다.
 	virtual void GetWeaponViewPoint(FVector& OutLocation, FRotator& OutRotation) const = 0;
 };

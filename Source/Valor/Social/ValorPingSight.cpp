@@ -1,24 +1,21 @@
 #include "Social/ValorPingSight.h"
 
+#include "Animation/ValorSkeletonBones.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Player/ValorPlayerState.h"
 #include "Social/ValorChatTypes.h"
 #include "ValorCharacter.h"
-#include "World/ValorSmokeCloud.h"
+#include "World/ValorAbilityEffects.h"
 
 namespace ValorPingSight
 {
 	bool IsPointVisible(const UWorld& World, const FVector& EyeLocation, const FVector& Point)
 	{
-		for (TActorIterator<AValorSmokeCloud> It(&World); It; ++It)
+		if (ValorAbilityEffects::IsSightBlocked(World, EyeLocation, Point))
 		{
-			const FVector Closest = FMath::ClosestPointOnSegment(It->GetActorLocation(), EyeLocation, Point);
-			if (It->ContainsLocation(Closest) && !It->ContainsLocation(EyeLocation) && !It->ContainsLocation(Point))
-			{
-				return false;
-			}
+			return false;
 		}
 
 		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ValorPingSight), false);
@@ -32,8 +29,11 @@ namespace ValorPingSight
 
 	bool IsCharacterVisible(const UWorld& World, const FVector& EyeLocation, const AValorCharacter& Target)
 	{
-		const USkeletalMeshComponent* Mesh = Target.GetMesh();
-		const FVector Head = Mesh && Mesh->GetBoneIndex(TEXT("head")) != INDEX_NONE ? Mesh->GetBoneLocation(TEXT("head")) : Target.GetPawnViewLocation();
+		FVector Head;
+		if (!ValorSkeleton::GetHeadLocation(Target.GetMesh(), Head))
+		{
+			Head = Target.GetPawnViewLocation();
+		}
 		return IsPointVisible(World, EyeLocation, Head) || IsPointVisible(World, EyeLocation, Target.GetActorLocation());
 	}
 

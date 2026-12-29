@@ -1,7 +1,8 @@
 #include "ValorMatchGameMode.h"
 
 #include "AbilitySystem/Abilities/ValorAgentAbility.h"
-#include "AbilitySystem/Abilities/ValorSampleAbilities.h"
+#include "AbilitySystem/Abilities/ValorAgentKits.h"
+#include "Components/ValorAbilityCastComponent.h"
 #include "AbilitySystem/Attributes/ValorCombatAttributeSet.h"
 #include "AbilitySystem/ValorAbilitySystemComponent.h"
 #include "AbilitySystemComponent.h"
@@ -62,8 +63,8 @@ AValorMatchGameMode::AValorMatchGameMode()
 	StartingWeaponClass = nullptr;
 	SpawnShield = 0.0f;
 
-	DefaultAgentClass = UValorAgent_Drift::StaticClass();
-	AvailableAgents = {UValorAgent_Drift::StaticClass(), UValorAgent_Flare::StaticClass(), UValorAgent_Cinder::StaticClass(), UValorAgent_Rook::StaticClass()};
+	DefaultAgentClass = UValorAgent_Brimstone::StaticClass();
+	AvailableAgents = {UValorAgent_Brimstone::StaticClass(), UValorAgent_Omen::StaticClass(), UValorAgent_Breach::StaticClass(), UValorAgent_Phoenix::StaticClass()};
 }
 
 void AValorMatchGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -1407,6 +1408,10 @@ void AValorMatchGameMode::OnCharacterKilled(AValorCharacter* Victim, AController
 	{
 		KillerState->AddCredits(KillReward);
 		AddUltimatePoints(KillerState, UltimatePointsPerEvent);
+		if (const AValorCharacter* KillerCharacter = KillerState->GetPawn<AValorCharacter>())
+		{
+			KillerCharacter->GetAbilityCastComponent()->NotifyEnemyKilled();
+		}
 	}
 
 	// 궁극기 포인트: 죽은 사람도 1점(장르 공통 규칙: 지는 쪽도 궁극기를 모은다).
@@ -2018,6 +2023,11 @@ void AValorMatchGameMode::AddUltimatePoints(AValorPlayerState* PlayerState, int3
 void AValorMatchGameMode::GrantAgentAbilities(AValorCharacter& Character) const
 {
 	const AValorPlayerState* PlayerState = Character.GetPlayerState<AValorPlayerState>();
+	if (PlayerState)
+	{
+		// 스폰과 개발용 요원 변경이 모두 여기를 지난다: 스킬과 외형이 늘 같은 요원이 된다.
+		Character.SetAgentClass(PlayerState->GetAgentClass());
+	}
 	const UValorAgentDefinition* Agent = PlayerState ? PlayerState->GetAgent() : nullptr;
 	UAbilitySystemComponent* AbilitySystem = Character.GetAbilitySystemComponent();
 	if (!Agent || !AbilitySystem)

@@ -106,6 +106,9 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category="Valor|Animation|Extension", meta=(AllowPrivateAccess="true"))
 	EValorDeathAnimationState DeathAnimationState = EValorDeathAnimationState::Alive;
 
+	// 새 발사마다 한 번 불린다. 기본은 총의 발사 몽타주(마네킹용)를 재생한다. 다른 스켈레톤은 재정의한다.
+	virtual void PlayFireAnimation();
+
 private:
 	void CacheAnimationSources();
 	void UpdateLocomotionData();

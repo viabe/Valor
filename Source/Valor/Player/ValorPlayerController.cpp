@@ -24,6 +24,10 @@
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "HAL/PlatformTime.h"
+#include "Components/ValorAbilityCastComponent.h"
+#include "Components/ValorViewEffectsComponent.h"
+#include "UI/ValorHUD.h"
+#include "UI/ValorAbilityMap.h"
 
 namespace
 {
@@ -51,6 +55,11 @@ void AValorPlayerController::PawnLeavingGame()
 		}
 	}
 	Super::PawnLeavingGame();
+}
+
+AValorPlayerController::AValorPlayerController()
+{
+	ViewEffects = CreateDefaultSubobject<UValorViewEffectsComponent>(TEXT("ViewEffects"));
 }
 
 void AValorPlayerController::BeginPlay()
@@ -516,7 +525,8 @@ void AValorPlayerController::HandleMenuKey()
 		return;
 	}
 
-	// 열린 것부터 닫는다(설정 창 → 상점). 아무것도 없으면 설정 창을 연다.
+	// 열린 것부터 닫는다(설정 창 → 상점 → 스킬 지도). 아무것도 없으면 설정 창을 연다.
+	const AValorCharacter* ValorCharacter = Cast<AValorCharacter>(GetPawn());
 	if (bSettingsOpen)
 	{
 		SetSettingsOpen(false);
@@ -524,6 +534,10 @@ void AValorPlayerController::HandleMenuKey()
 	else if (bBuyMenuOpen)
 	{
 		SetBuyMenuOpen(false);
+	}
+	else if (ValorCharacter && ValorCharacter->GetAbilityCastComponent()->IsMapOpen())
+	{
+		ValorCharacter->GetAbilityCastComponent()->PutAwayAbility();
 	}
 	else
 	{
@@ -566,7 +580,9 @@ void AValorPlayerController::CancelKeyCapture()
 
 void AValorPlayerController::RefreshCursorMode()
 {
-	ApplyCursorMode(bBuyMenuOpen || bAgentSelectOpen || bSettingsOpen || IsInMainMenu());
+	const AValorCharacter* ValorCharacter = Cast<AValorCharacter>(GetPawn());
+	const bool bMapOpen = ValorCharacter && ValorCharacter->GetAbilityCastComponent()->IsMapOpen();
+	ApplyCursorMode(bBuyMenuOpen || bAgentSelectOpen || bSettingsOpen || bMapOpen || IsInMainMenu());
 }
 
 void AValorPlayerController::UpdateRotation(float DeltaTime)
@@ -1295,6 +1311,25 @@ void AValorPlayerController::ClientFlashed_Implementation(float Seconds)
 		FlashStartTime = Now;
 		FlashSeconds = Seconds;
 	}
+}
+
+void AValorPlayerController::ClientDazed_Implementation(float Seconds)
+{
+	ViewEffects->AddDaze(Seconds);
+}
+
+void AValorPlayerController::ClientNearsighted_Implementation(float Seconds)
+{
+	ViewEffects->AddNearsight(Seconds);
+}
+
+bool AValorPlayerController::GetAbilityMapCursor(FVector2D& OutLocation) const
+{
+	const AValorHUD* ValorHUD = GetHUD<AValorHUD>();
+	const FValorAbilityMapView* View = ValorHUD ? ValorHUD->GetAbilityMapView() : nullptr;
+	float X = 0.0f;
+	float Y = 0.0f;
+	return View && GetMousePosition(X, Y) && View->ScreenToWorld(FVector2D(X, Y), OutLocation);
 }
 
 float AValorPlayerController::GetFlashAlpha() const

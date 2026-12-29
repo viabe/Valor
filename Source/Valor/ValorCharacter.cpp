@@ -6,10 +6,13 @@
 #include "AbilitySystem/ValorAbilitySystemComponent.h"
 #include "AbilitySystem/ValorDamageTypes.h"
 #include "AbilitySystem/ValorGameplayTags.h"
+#include "Animation/ValorAgentBodyAnimInstance.h"
+#include "Animation/ValorSkeletonBones.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/ValorCharacterMovementComponent.h"
+#include "Components/ValorAbilityCastComponent.h"
 #include "Components/ValorCombatComponent.h"
 #include "Components/ValorCameraComponent.h"
 #include "Components/ValorInputRouterComponent.h"
@@ -27,6 +30,9 @@
 #include "Player/ValorPlayerController.h"
 #include "Player/ValorPlayerState.h"
 #include "ValorGameMode.h"
+#include "EngineUtils.h"
+#include "World/ValorAgentEffects.h"
+#include "World/ValorSpike.h"
 
 AValorCharacter::AValorCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UValorCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -85,6 +91,11 @@ AValorCharacter::AValorCharacter(const FObjectInitializer& ObjectInitializer)
 	const FQuat DesiredWeaponRig = FRotationMatrix::MakeFromXZ(FVector(0.0f, -1.0f, 0.0f), FVector(1.0f, 0.0f, 0.0f)).ToQuat();
 	ThirdPersonWeaponRotation = (MeasuredHandSocket.Inverse() * DesiredWeaponRig).Rotator();
 
+	// 발로란트 몸: 소총 대기 자세(TP_Core_AK_S0_IdlePose)에서 R_Hand 뼈 공간의 R_WeaponPoint를 잰 값(2026-12-29).
+	// 가져온 요원 5명(브리치·브림스톤·체임버·하버·오멘)에서 같다. 무기 뼈의 축이 총 리그 축과 같아서 따로 축을 바꾸지 않는다.
+	ValorantHandWeaponOffset = FVector(-8.27f, -1.54f, -2.61f);
+	ValorantHandWeaponRotation = FQuat(0.50397f, -0.48871f, -0.54461f, 0.45889f).Rotator();
+
 	// 카메라의 자식이라 시선·카메라 반동 연출을 그대로 따라가고, 그 위에 총 자체의 흔들림·킥을 더한다.
 	ViewmodelComponent = CreateDefaultSubobject<UValorViewmodelComponent>(TEXT("ViewmodelComponent"));
 	ViewmodelComponent->SetupAttachment(FollowCamera);
@@ -92,6 +103,7 @@ AValorCharacter::AValorCharacter(const FObjectInitializer& ObjectInitializer)
 	CharacterStateComponent = CreateDefaultSubobject<UValorCharacterStateComponent>(TEXT("CharacterStateComponent"));
 	CameraLogicComponent = CreateDefaultSubobject<UValorCameraComponent>(TEXT("CameraLogicComponent"));
 	CombatComponent = CreateDefaultSubobject<UValorCombatComponent>(TEXT("CombatComponent"));
+	AbilityCastComponent = CreateDefaultSubobject<UValorAbilityCastComponent>(TEXT("AbilityCastComponent"));
 	AbilitySystemComponent = CreateDefaultSubobject<UValorAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	CombatAttributeSet = CreateDefaultSubobject<UValorCombatAttributeSet>(TEXT("CombatAttributeSet"));
 	LagCompensationComponent = CreateDefaultSubobject<UValorLagCompensationComponent>(TEXT("LagCompensationComponent"));
@@ -132,6 +144,7 @@ void AValorCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AValorCharacter, bIsDead);
+	DOREPLIFETIME(AValorCharacter, AgentClass);
 	DOREPLIFETIME(AValorCharacter, RevealedToTeam);
 	DOREPLIFETIME(AValorCharacter, RevealEndServerTime);
 	DOREPLIFETIME(AValorCharacter, AbandonedTeam);
@@ -312,7 +325,8 @@ void AValorCharacter::HandleFireInputPressed()
 	}
 
 	// 구매 메뉴·설정 창이 열려 있으면 왼쪽 클릭은 메뉴 칸을 고르는 데만 쓴다(총을 쏘지 않는다).
-	if (CombatComponent && !IsMenuOpen())
+	// 스킬을 들고 있으면 클릭은 스킬이 쓴다.
+	if (CombatComponent && !IsMenuOpen() && !AbilityCastComponent->HandlePrimaryInput(true))
 	{
 		CombatComponent->HandleFireInputPressed();
 	}
@@ -320,6 +334,7 @@ void AValorCharacter::HandleFireInputPressed()
 
 void AValorCharacter::HandleFireInputReleased()
 {
+	AbilityCastComponent->HandlePrimaryInput(false);
 	if (CombatComponent)
 	{
 		CombatComponent->HandleFireInputReleased();
@@ -351,7 +366,7 @@ void AValorCharacter::HandleADSInputPressed()
 		return;
 	}
 
-	if (CombatComponent && !IsMenuOpen())
+	if (CombatComponent && !IsMenuOpen() && !AbilityCastComponent->HandleAlternateInput(true))
 	{
 		CombatComponent->HandleADSInputPressed();
 	}
@@ -359,25 +374,17 @@ void AValorCharacter::HandleADSInputPressed()
 
 void AValorCharacter::HandleAbilityInput(uint8 Slot, bool bPressed)
 {
-	// 죽었거나 구매 메뉴가 열려 있으면 쓰지 않는다(사망은 어빌리티 쪽 State.Dead 태그로도 막힌다).
-	if (!AbilitySystemComponent || (bPressed && (!IsAlive() || IsMenuOpen())))
+	// 죽었거나 메뉴가 열려 있으면 쓰지 않는다(사망은 어빌리티 쪽 State.Dead 태그로도 막힌다).
+	if (bPressed && IsAlive() && !IsMenuOpen() && Slot < ValorAbilityRules::SlotCount)
 	{
-		return;
-	}
-
-	const int32 InputId = UValorAgentAbility::InputIdBase + Slot;
-	if (bPressed)
-	{
-		AbilitySystemComponent->AbilityLocalInputPressed(InputId);
-	}
-	else
-	{
-		AbilitySystemComponent->AbilityLocalInputReleased(InputId);
+		AbilityCastComponent->HandleAbilityKey(static_cast<EValorAbilitySlot>(Slot));
 	}
 }
 
 void AValorCharacter::HandleSpikeInputPressed()
 {
+	// 스파이크는 손에 드는 물건이라 들고 있던 스킬을 내린다.
+	AbilityCastComponent->PutAwayAbility();
 	if (UValorCharacterMovementComponent* Movement = GetValorMovement())
 	{
 		Movement->SetWantsToUseSpike(true);
@@ -418,6 +425,76 @@ void AValorCharacter::ClearAbandoned()
 	ForceNetUpdate();
 }
 
+void AValorCharacter::SetAgentClass(TSubclassOf<UValorAgentDefinition> NewAgentClass)
+{
+	if (!HasAuthority() || AgentClass == NewAgentClass)
+	{
+		return;
+	}
+
+	// OnRep은 클라에서만 불리므로 서버는 직접 적용한다(데디 서버도 판정 도형이 이 몸의 뼈를 따라가야 한다).
+	AgentClass = NewAgentClass;
+	ApplyAgentBody();
+	ForceNetUpdate();
+}
+
+void AValorCharacter::OnRep_AgentClass()
+{
+	ApplyAgentBody();
+}
+
+void AValorCharacter::ApplyAgentBody()
+{
+	// 기본 몸은 클래스 기본값에서 읽는다. 클라에서는 이 함수가 BeginPlay보다 먼저 불릴 수 있어 시작할 때 저장해 두는 방식은 늦는다.
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+	const USkeletalMeshComponent* DefaultMesh = GetClass()->GetDefaultObject<AValorCharacter>()->GetMesh();
+	if (!CharacterMesh || !DefaultMesh)
+	{
+		return;
+	}
+
+	const UValorAgentDefinition* Agent = AgentClass ? AgentClass->GetDefaultObject<UValorAgentDefinition>() : nullptr;
+	USkeletalMesh* AgentMesh = Agent ? Agent->LoadBodyMesh() : nullptr;
+	USkeletalMesh* NewMesh = AgentMesh ? AgentMesh : DefaultMesh->GetSkeletalMeshAsset();
+	if (CharacterMesh->GetSkeletalMeshAsset() == NewMesh)
+	{
+		return;
+	}
+
+	// 이전 몸의 머티리얼 덮어쓰기가 남으면 새 몸이 엉뚱한 질감으로 보인다.
+	CharacterMesh->EmptyOverrideMaterials();
+	CharacterMesh->SetSkeletalMeshAsset(NewMesh);
+	if (AgentMesh)
+	{
+		CharacterMesh->SetAnimInstanceClass(UValorAgentBodyAnimInstance::StaticClass());
+		CharacterMesh->SetRelativeRotation(FRotator(0.0f, Agent->Body.RelativeYaw, 0.0f));
+		CharacterMesh->SetRelativeScale3D(FVector(Agent->Body.Scale));
+	}
+	else
+	{
+		for (int32 MaterialIndex = 0; MaterialIndex < DefaultMesh->OverrideMaterials.Num(); ++MaterialIndex)
+		{
+			CharacterMesh->SetMaterial(MaterialIndex, DefaultMesh->OverrideMaterials[MaterialIndex]);
+		}
+		CharacterMesh->SetAnimInstanceClass(DefaultMesh->AnimClass);
+		CharacterMesh->SetRelativeRotation(DefaultMesh->GetRelativeRotation());
+		CharacterMesh->SetRelativeScale3D(DefaultMesh->GetRelativeScale3D());
+	}
+
+	// 네트워크 스무딩은 저장된 기본 오프셋으로 메시를 되돌리므로 새 회전을 알려 준다. 높이는 두 몸 모두 발이 원점이라 그대로다.
+	CacheInitialMeshOffset(GetBaseTranslationOffset(), CharacterMesh->GetRelativeRotation());
+
+	// 뼈 번호가 달라졌으므로 판정 도형을 다시 만들고, 총을 새 손에 다시 붙인다.
+	if (LagCompensationComponent)
+	{
+		LagCompensationComponent->RebuildHitShapes();
+	}
+	if (CombatComponent)
+	{
+		CombatComponent->RefreshEquipmentViewAttachment();
+	}
+}
+
 void AValorCharacter::KillByEnvironment(AActor* Causer)
 {
 	if (!HasAuthority() || !IsAlive())
@@ -440,6 +517,54 @@ void AValorCharacter::KillByEnvironment(AActor* Causer)
 		KillingEvent.bHasOrigin = true;
 	}
 	Die(KillingEvent);
+}
+
+void AValorCharacter::HealByAbility(float Amount, AValorPlayerState* Healer)
+{
+	if (!HasAuthority() || !IsAlive() || !AbilitySystemComponent || Amount <= 0.0f)
+	{
+		return;
+	}
+
+	const float Health = AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetHealthAttribute());
+	const float MaxHealth = AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetMaxHealthAttribute());
+	if (Health >= MaxHealth)
+	{
+		return;
+	}
+	AbilitySystemComponent->SetNumericAttributeBase(UValorCombatAttributeSet::GetHealthAttribute(), FMath::Min(MaxHealth, Health + Amount));
+	RecordHealFrom(Healer, GetWorld()->GetTimeSeconds() + 1.0);
+}
+
+float AValorCharacter::GetShield() const
+{
+	return AbilitySystemComponent ? AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetShieldAttribute()) : 0.0f;
+}
+
+void AValorCharacter::ReturnToLife(const FVector& Location, float Shield)
+{
+	if (!HasAuthority() || bIsDead || !AbilitySystemComponent)
+	{
+		return;
+	}
+
+	// 스파이크는 쓰러진 자리에 남는다.
+	for (TActorIterator<AValorSpike> It(GetWorld()); It; ++It)
+	{
+		if (It->GetCarrier() == this)
+		{
+			It->DropAt(GetActorLocation());
+		}
+	}
+
+	AbilitySystemComponent->SetNumericAttributeBase(UValorCombatAttributeSet::GetHealthAttribute(), AbilitySystemComponent->GetNumericAttribute(UValorCombatAttributeSet::GetMaxHealthAttribute()));
+	AbilitySystemComponent->SetNumericAttributeBase(UValorCombatAttributeSet::GetShieldAttribute(), Shield);
+
+	// 이번 목숨의 피해 기록은 끝났다. 남기면 다음 처치에 엉뚱한 어시스트가 붙는다.
+	AssistContributions.Reset();
+	AbilityCastComponent->ResetHand();
+	GetCharacterMovement()->StopMovementImmediately();
+	TeleportTo(Location, GetActorRotation());
 }
 
 void AValorCharacter::RevealToTeam(EValorTeam Team, float Seconds)
@@ -467,6 +592,7 @@ bool AValorCharacter::IsMenuOpen() const
 
 void AValorCharacter::HandleADSInputReleased()
 {
+	AbilityCastComponent->HandleAlternateInput(false);
 	if (CombatComponent)
 	{
 		CombatComponent->HandleADSInputReleased();
@@ -483,6 +609,7 @@ void AValorCharacter::HandleInteractInputPressed()
 
 void AValorCharacter::HandleEquipSlotInput(EValorWeaponSlot Slot)
 {
+	AbilityCastComponent->PutAwayAbility();
 	if (CombatComponent)
 	{
 		CombatComponent->HandleEquipSlotInput(Slot);
@@ -491,6 +618,12 @@ void AValorCharacter::HandleEquipSlotInput(EValorWeaponSlot Slot)
 
 void AValorCharacter::HandleCycleWeaponInput(int32 Direction)
 {
+	// 스킬을 들고 있으면 휠은 원래 무기로 돌아가기만 한다.
+	if (AbilityCastComponent->IsHandBusy())
+	{
+		AbilityCastComponent->PutAwayAbility();
+		return;
+	}
 	if (CombatComponent)
 	{
 		CombatComponent->HandleCycleWeaponInput(Direction);
@@ -499,7 +632,7 @@ void AValorCharacter::HandleCycleWeaponInput(int32 Direction)
 
 void AValorCharacter::HandleDropWeaponInput()
 {
-	if (CombatComponent)
+	if (CombatComponent && !AbilityCastComponent->IsHandBusy())
 	{
 		CombatComponent->HandleDropWeaponInput();
 	}
@@ -528,7 +661,25 @@ USceneComponent* AValorCharacter::GetWeaponAttachComponent() const
 
 FName AValorCharacter::GetWeaponAttachSocketName() const
 {
-	return WeaponAttachSocketName;
+	return UsesValorantHand() ? ValorSkeleton::ValorantRightHandBone : WeaponAttachSocketName;
+}
+
+FQuat AValorCharacter::GetThirdPersonWeaponRotation() const
+{
+	return (UsesValorantHand() ? ValorantHandWeaponRotation : ThirdPersonWeaponRotation).Quaternion();
+}
+
+FVector AValorCharacter::GetThirdPersonWeaponOffset() const
+{
+	return UsesValorantHand() ? ValorantHandWeaponOffset : FVector::ZeroVector;
+}
+
+bool AValorCharacter::UsesValorantHand() const
+{
+	// 설정한 소켓이 있으면 그것이 먼저다(발로란트 메시에 직접 소켓을 달아 쓰는 경우도 그대로 동작한다).
+	const USkeletalMeshComponent* CharacterMesh = GetMesh();
+	return CharacterMesh && !CharacterMesh->DoesSocketExist(WeaponAttachSocketName)
+		&& CharacterMesh->GetBoneIndex(ValorSkeleton::ValorantRightHandBone) != INDEX_NONE;
 }
 
 USceneComponent* AValorCharacter::GetFirstPersonWeaponAttachComponent() const
@@ -630,7 +781,7 @@ void AValorCharacter::HandleDamageApplied(const FValorDamageEvent& DamageEvent)
 			FValorHitConfirm HitConfirm;
 			HitConfirm.Damage = AppliedDamage;
 			HitConfirm.HitZone = DamageEvent.HitZone;
-			HitConfirm.bKilled = DamageEvent.Resolution.bKilled;
+			HitConfirm.bKilled = DamageEvent.Resolution.bKilled && !AValorFlameReturn::FindFor(*this);
 			ShooterController->ClientNotifyHitConfirmed(HitConfirm);
 		}
 	}
@@ -648,6 +799,13 @@ void AValorCharacter::Die(const FValorDamageEvent& KillingEvent)
 		return;
 	}
 
+	// 되돌아올 자리를 남겨 두었으면 죽지 않고 그리로 돌아간다(처치 기록도 없다).
+	if (AValorFlameReturn* Marker = AValorFlameReturn::FindFor(*this))
+	{
+		Marker->Return();
+		return;
+	}
+
 	bIsDead = true;
 
 	// GAS 쪽 사망 상태: 서버 로컬 태그(서버 전용 어빌리티 차단) + 복제 루즈 태그(클라 ASC도 같은 태그를 갖게 — 이후 스킬 UI/예측용).
@@ -660,6 +818,7 @@ void AValorCharacter::Die(const FValorDamageEvent& KillingEvent)
 		AbilitySystemComponent->CancelAllAbilities();
 	}
 
+	AbilityCastComponent->ResetHand();
 	if (CombatComponent)
 	{
 		CombatComponent->HandleOwnerDeath();
@@ -690,6 +849,7 @@ void AValorCharacter::OnRep_IsDead()
 		return;
 	}
 
+	AbilityCastComponent->ResetHand();
 	if (CombatComponent)
 	{
 		CombatComponent->HandleOwnerDeath();
@@ -716,7 +876,14 @@ void AValorCharacter::ApplyDeathPresentation()
 	// 래그돌은 화면이 있는 머신에서만 시뮬레이션한다(전용 서버는 그릴 화면이 없으므로 물리 비용을 쓰지 않는다).
 	// 시체가 탄/시야/카메라 트레이스를 막지 않게 해서, 클라 예측 탄흔과 사망 시점 카메라가 시체에 걸리지 않게 한다.
 	USkeletalMeshComponent* CharacterMesh = GetMesh();
-	if (GetNetMode() != NM_DedicatedServer && CharacterMesh)
+	const bool bAgentBody = CharacterMesh && Cast<UValorAgentBodyAnimInstance>(CharacterMesh->GetAnimInstance());
+	if (bAgentBody)
+	{
+		// 요원 몸은 래그돌 대신 사망 애니메이션으로 쓰러진다(애님 인스턴스가 사망 상태를 보고 재생). 가져온 물리 에셋은
+		// 자동 생성이라 도형끼리 겹쳐 있어 시뮬레이션하면 튕겨 나간다.
+		CharacterMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	else if (GetNetMode() != NM_DedicatedServer && CharacterMesh)
 	{
 		CharacterMesh->SetCollisionProfileName(TEXT("Ragdoll"));
 		CharacterMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);

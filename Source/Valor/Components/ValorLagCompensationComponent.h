@@ -124,6 +124,9 @@ private:
 	EValorHitZone ClassifyBone(FName BoneName) const;
 	void AddShape(const FValorLagCompHitShape& Shape);
 
+	// 요원 몸: 물리 에셋 대신 공용 캡슐 표로 도형을 만든다. 이 몸에 표의 뼈가 없으면 false.
+	bool BuildAgentHitShapes(const USkeletalMeshComponent& Mesh);
+
 	// 서버 기록용 메시 변환: 캐릭터(캡슐) 변환 x 메시 기본 오프셋. 리슨 서버가 원격 클라 메시에 거는 화면용 보정(스무딩)을 뺀다.
 	FTransform GetAuthoritativeMeshTransform() const;
 	void BuildPose(const FTransform& MeshToWorld, TArray<FTransform>& OutPose) const;

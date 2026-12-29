@@ -1,11 +1,15 @@
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/ValorCombatComponent.h"
 #include "Components/ValorViewmodelComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
@@ -18,7 +22,8 @@
 // 개발 도구: 1인칭 뷰모델 캡처
 // 실제 게임(-game, 단독 실행)에서 총을 하나씩 직접 지급하며 힙·조준 화면을 PNG로 저장한다. 데이터 에셋의 Viewmodel 값을 바꾼 뒤
 // 구도·조준선 정렬을 한 번에 비교할 때 쓴다. 마지막에 내 앞에 캐릭터를 하나 세워 3인칭 손에 든 총도 찍는다.
-// 저장 위치: Saved/ViewmodelCapture/<총>_hip.png, <총>_ads.png, Knife_hip.png, TP_<총>.png.
+// 가져온 발로란트 몸이 있으면 같은 자리의 캐릭터를 그 몸으로 바꿔 소총 대기 자세로도 찍는다(뼈 이름·크기·총 부착 확인).
+// 저장 위치: Saved/ViewmodelCapture/<총>_hip.png, <총>_ads.png, Knife_hip.png, TP_<총>.png, TP_Body_<요원>.png.
 // 실행(에디터를 닫을 필요 없음):
 //   UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=DM" -game -windowed -ResX=1280 -ResY=720
 //     -ExecCmds="Automation RunTests Valor.Tools.ViewmodelCapture; Quit"
@@ -211,7 +216,8 @@ namespace
 				UValorCombatComponent* DummyCombat = Dummy.IsValid() ? Dummy->GetCombatComponent() : nullptr;
 				if (!DummyCombat || ThirdPersonIndex >= UE_ARRAY_COUNT(ThirdPersonWeapons))
 				{
-					Phase = EPhase::Done;
+					ThirdPersonIndex = 0;
+					Phase = EPhase::ThirdPersonBody;
 					return false;
 				}
 
@@ -256,6 +262,64 @@ namespace
 				Wait(0.3);
 				return false;
 
+			case EPhase::ThirdPersonBody:
+			{
+				struct FBody
+				{
+					const TCHAR* Name;
+					const TCHAR* MeshPath;
+					const TCHAR* PosePath;
+				};
+				static const FBody Bodies[] =
+				{
+					{TEXT("Breach"), TEXT("Breach/Breach"), TEXT("Breach/Animation/Breach_TP_Breach_S0_Skelmesh_TP_Core_AK_S0_IdlePose")},
+					{TEXT("Brimstone"), TEXT("Brimstone/Brimstone"), TEXT("Brimstone/Animation/Brimstone_TP_Sarge_S0_Skelmesh_TP_Core_AK_S0_IdlePose")},
+					{TEXT("Omen"), TEXT("Omen/Omen"), TEXT("Omen/Animation/Omen_Anim_TP_Wraith_S0_Skelmesh_TP_Core_AK_S0_IdlePose")},
+				};
+				if (!Dummy.IsValid() || ThirdPersonIndex >= UE_ARRAY_COUNT(Bodies))
+				{
+					Phase = EPhase::Done;
+					return false;
+				}
+
+				const FBody& Body = Bodies[ThirdPersonIndex++];
+				USkeletalMesh* BodyMesh = LoadValorantAsset<USkeletalMesh>(Body.MeshPath);
+				UAnimSequence* BodyPose = LoadValorantAsset<UAnimSequence>(Body.PosePath);
+				if (!BodyMesh || !BodyPose)
+				{
+					return false;
+				}
+
+				// 가져온 몸은 뼈 좌표가 cm의 100배(0.01배로 쓴다)이고 +X를 본다(마네킹은 +Y라 -90도 돌려 쓴다).
+				USkeletalMeshComponent* Mesh = Dummy->GetMesh();
+				Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				Mesh->SetSkeletalMesh(BodyMesh);
+				Mesh->EmptyOverrideMaterials();
+				Mesh->SetRelativeRotation(FRotator::ZeroRotator);
+				Mesh->SetRelativeScale3D(FVector(0.01f));
+				Mesh->PlayAnimation(BodyPose, true);
+
+				// 메시를 바꾼 뒤에는 총을 다시 쥐여야 새 손 뼈에 붙는다.
+				if (UClass* WeaponClass = LoadObject<UClass>(nullptr, TEXT("/Game/Valor/Gun/BP_Vandal.BP_Vandal_C")))
+				{
+					Dummy->GetCombatComponent()->GiveWeapon(WeaponClass, true, true);
+				}
+				if (GShaderCompilingManager)
+				{
+					GShaderCompilingManager->FinishAllCompilation();
+				}
+				ThirdPersonName = FString(TEXT("Body_")) + Body.Name;
+				Phase = EPhase::ThirdPersonBodyShot;
+				Wait(1.5);
+				return false;
+			}
+
+			case EPhase::ThirdPersonBodyShot:
+				Capture(TEXT("TP_") + ThirdPersonName);
+				Phase = EPhase::ThirdPersonBody;
+				Wait(0.3);
+				return false;
+
 			case EPhase::Done:
 			default:
 				Test->AddInfo(FString::Printf(TEXT("캡처 저장 위치: %s"), *OutputDirectory));
@@ -274,8 +338,20 @@ namespace
 			ThirdPersonSetup,
 			ThirdPersonEquip,
 			ThirdPersonShot,
+			ThirdPersonBody,
+			ThirdPersonBodyShot,
 			Done
 		};
+
+		// 가져온 캐릭터 에셋(git에 없음). 파일이 없으면 nullptr.
+		template <typename AssetType>
+		static AssetType* LoadValorantAsset(const TCHAR* Path)
+		{
+			const FString PackagePath = FString(TEXT("/Game/ValorantAsset/Characters/")) + Path;
+			return FPackageName::DoesPackageExist(PackagePath)
+				? LoadObject<AssetType>(nullptr, *FString::Printf(TEXT("%s.%s"), *PackagePath, *FPackageName::GetShortName(PackagePath)))
+				: nullptr;
+		}
 
 		void Wait(double Seconds)
 		{

@@ -59,6 +59,7 @@ public:
 	// 요원 선택 단계(서버). 고르기는 같은 팀이 확정한 요원이면 거부, 확정은 고른 요원이 있어야 한다.
 	bool TrySelectAgent(AController* Player, TSubclassOf<class UValorAgentDefinition> AgentClass);
 	bool TryLockAgent(AController* Player);
+	const TArray<TSubclassOf<class UValorAgentDefinition>>& GetAvailableAgents() const { return AvailableAgents; }
 
 	// 요원 바꾸기(이름으로, AvailableAgents에서 찾음). 충전은 그 요원의 경제 초기화 상태로, 지금 캐릭터의 스킬도 바로 바꾼다.
 	bool SetAgentByName(AController* Target, const FString& AgentName);
@@ -180,7 +181,7 @@ protected:
 	int32 KillReward = 200;
 
 	// === 요원·스킬 ===
-	// 접속하면 받는 요원(요원 선택 화면은 이후). 지금은 샘플 요원 Drift.
+	// 요원 선택을 끈 경기에서 받는 요원. 기본은 Brimstone.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Match|Agent")
 	TSubclassOf<class UValorAgentDefinition> DefaultAgentClass;
 

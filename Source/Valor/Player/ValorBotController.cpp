@@ -2,6 +2,7 @@
 
 #include "AbilitySystem/Attributes/ValorCombatAttributeSet.h"
 #include "AbilitySystemComponent.h"
+#include "Animation/ValorSkeletonBones.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/ValorCombatComponent.h"
@@ -13,7 +14,7 @@
 #include "ValorMatchGameMode.h"
 #include "ValorMatchTypes.h"
 #include "Weapons/ValorWeaponBase.h"
-#include "World/ValorSmokeCloud.h"
+#include "World/ValorAbilityEffects.h"
 
 namespace ValorBotTuning
 {
@@ -250,13 +251,10 @@ void AValorBotController::UpdateShopping()
 FVector AValorBotController::GetAimPoint(const AValorCharacter& Other) const
 {
 	// 판정 도형은 메시 물리 에셋을 따른다 → 같은 뼈를 노린다. 뼈가 없으면(메시 없음) 눈 높이 / 캡슐 가운데.
-	static const FName HeadBone(TEXT("head"));
-	static const FName ChestBone(TEXT("spine_03"));
-	const USkeletalMeshComponent* Mesh = Other.GetMesh();
-	const FName Bone = bAimAtHead ? HeadBone : ChestBone;
-	if (Mesh && Mesh->GetBoneIndex(Bone) != INDEX_NONE)
+	FVector BoneLocation;
+	if (bAimAtHead ? ValorSkeleton::GetHeadLocation(Other.GetMesh(), BoneLocation) : ValorSkeleton::GetChestLocation(Other.GetMesh(), BoneLocation))
 	{
-		return Mesh->GetBoneLocation(Bone);
+		return BoneLocation;
 	}
 	return bAimAtHead ? Other.GetPawnViewLocation() : Other.GetActorLocation() + FVector(0.0f, 0.0f, 20.0f);
 }
@@ -270,9 +268,9 @@ bool AValorBotController::CanSee(const AValorCharacter& Other, const FVector& Ey
 	}
 
 	// 머리와 몸통 중 하나라도 보이면 보인다(엄폐 뒤 머리만 나온 적도 본다).
-	const USkeletalMeshComponent* Mesh = Other.GetMesh();
+	FVector HeadLocation;
 	TArray<FVector, TInlineAllocator<2>> Points;
-	Points.Add(Mesh && Mesh->GetBoneIndex(TEXT("head")) != INDEX_NONE ? Mesh->GetBoneLocation(TEXT("head")) : Other.GetPawnViewLocation());
+	Points.Add(ValorSkeleton::GetHeadLocation(Other.GetMesh(), HeadLocation) ? HeadLocation : Other.GetPawnViewLocation());
 	Points.Add(Other.GetActorLocation());
 
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ValorBotSight), false, GetPawn());
@@ -283,19 +281,9 @@ bool AValorBotController::CanSee(const AValorCharacter& Other, const FVector& Ey
 
 	for (const FVector& Point : Points)
 	{
-		// 연막: 선이 연막 구 안을 지나가면 가린다(두 끝이 다 밖일 때. 안에 있으면 가까운 것은 보인다 — 섬광·정찰과 같은 규칙).
-		bool bSmoked = false;
-		for (TActorIterator<AValorSmokeCloud> It(World); It; ++It)
-		{
-			const FVector Closest = FMath::ClosestPointOnSegment(It->GetActorLocation(), EyeLocation, Point);
-			if (It->ContainsLocation(Closest) && !It->ContainsLocation(EyeLocation) && !It->ContainsLocation(Point))
-			{
-				bSmoked = true;
-				break;
-			}
-		}
+		// 연막·불의 벽은 섬광·정찰과 같은 규칙으로 가린다.
 		FHitResult Hit;
-		if (!bSmoked && !World->LineTraceSingleByChannel(Hit, EyeLocation, Point, ECC_Visibility, QueryParams))
+		if (!ValorAbilityEffects::IsSightBlocked(*World, EyeLocation, Point) && !World->LineTraceSingleByChannel(Hit, EyeLocation, Point, ECC_Visibility, QueryParams))
 		{
 			return true;
 		}
