@@ -67,6 +67,10 @@ namespace ValorSpikeFlowTool
 				Test->AddError(FString::Printf(TEXT("SPIKE 90초 안에 끝나지 않았습니다(단계 %d)."), static_cast<int32>(Step)));
 				return true;
 			}
+			if (Step == EStep::MidPlant)
+			{
+				PushAgainstPlantLock();
+			}
 			if (Now < WaitUntil)
 			{
 				return false;
@@ -135,6 +139,9 @@ namespace ValorSpikeFlowTool
 				Expect(Spike && Spike->CanBeUsedBy(*Character), TEXT("지점 A 안, 땅 위에서는 설치할 수 있음"));
 				CreditsBeforePlant = PlayerState->GetCredits();
 				Controller->InputKey(FInputKeyParams(EKeys::Four, IE_Pressed, 1.0, false));
+				LocationAtPress = Character->GetActorLocation();
+				YawAtPress = Character->GetActorRotation().Yaw;
+				bSpikeSpotRecorded = false;
 				Step = EStep::MidPlant;
 				Wait(1.5);
 				return false;
@@ -144,6 +151,19 @@ namespace ValorSpikeFlowTool
 					Character->GetCharacterMovement()->GetMaxSpeed(), Cast<UValorCharacterMovementComponent>(Character->GetCharacterMovement())->WantsToUseSpike() ? 1 : 0));
 				Expect(Spike && Spike->GetPlantProgress() > 0.5f, TEXT("4 키를 누르고 있으면 설치 진행"));
 				Expect(Character->GetCharacterMovement()->GetMaxSpeed() == 0.0f, TEXT("설치 중 이동 고정"));
+				{
+					const float Moved = FVector::Dist2D(Character->GetActorLocation(), LocationAtPress);
+					const float Turned = FMath::Abs(FRotator::NormalizeAxis(Character->GetActorRotation().Yaw - YawAtPress));
+					const float SpikeMoved = Spike ? FVector::Dist(Spike->GetActorLocation(), SpikeSpotAtStart) : -1.0f;
+					const float SpikeTurned = Spike ? FMath::Abs(FRotator::NormalizeAxis(Spike->GetActorRotation().Yaw - SpikeYawAtStart)) : -1.0f;
+					Test->AddInfo(FString::Printf(TEXT("SPIKE lock: pushed=%d moved=%.1fcm turned=%.0fdeg falling=%d spikeMoved=%.1fcm spikeTurned=%.1fdeg"), PushFrames, Moved, Turned,
+						Character->GetCharacterMovement()->IsFalling() ? 1 : 0, SpikeMoved, SpikeTurned));
+					Expect(bSpikeSpotRecorded, TEXT("설치 시작에 스파이크 자리가 정해짐"));
+					Expect(Moved < 2.0f, TEXT("설치 중 앞으로 밀어도 제자리"));
+					Expect(!Character->GetCharacterMovement()->IsFalling(), TEXT("설치 중 점프 안 됨"));
+					Expect(Turned > 20.0f, TEXT("설치 중 고개는 돌아감"));
+					Expect(SpikeMoved >= 0.0f && SpikeMoved < 0.5f && SpikeTurned < 0.5f, TEXT("고개를 돌려도 스파이크는 그 자리"));
+				}
 				Test->AddInfo(FString::Printf(TEXT("SPIKE model planting: visible=%d deploy=%.2f"), Spike && Spike->IsModelVisible() ? 1 : 0, Spike ? Spike->GetDisplayedDeployFraction() : -1.0f));
 				Expect(Spike && Spike->IsModelVisible(), TEXT("설치 중 모델이 보임"));
 				Expect(Spike && Spike->GetDisplayedDeployFraction() > 0.1f && Spike->GetDisplayedDeployFraction() < 0.7f, TEXT("설치 진행만큼 펼쳐짐"));
@@ -177,6 +197,8 @@ namespace ValorSpikeFlowTool
 
 			case EStep::PlantedShot:
 				Expect(Character->GetCharacterMovement()->GetMaxSpeed() > 0.0f, TEXT("설치 뒤 다시 움직임"));
+				Test->AddInfo(FString::Printf(TEXT("SPIKE model planted: state=%d visible=%d deploy=%.3f"), Spike ? static_cast<int32>(Spike->GetState()) : -1,
+					Spike && Spike->IsModelVisible() ? 1 : 0, Spike ? Spike->GetDisplayedDeployFraction() : -1.0f));
 				Expect(Spike && Spike->IsModelVisible() && Spike->GetDisplayedDeployFraction() == 1.0f, TEXT("설치 뒤 다 펼친 모델"));
 				Capture(TEXT("Planted"));
 				Step = EStep::WaitDetonation;
@@ -245,6 +267,33 @@ namespace ValorSpikeFlowTool
 			return true;
 		}
 
+		// 설치 중 매 프레임: 앞으로 걷기 + 고개 돌리기 + 점프를 넣는다. 스파이크 자리는 설치가 시작된 첫 프레임에 기록한다.
+		void PushAgainstPlantLock()
+		{
+			UWorld* World = FindGameWorld();
+			APlayerController* Controller = World ? GEngine->GetFirstLocalPlayerController(World) : nullptr;
+			AValorCharacter* Character = Controller ? Cast<AValorCharacter>(Controller->GetPawn()) : nullptr;
+			const AValorSpike* Spike = AValorSpike::FindSpike(World);
+			if (!Character || !Spike)
+			{
+				return;
+			}
+			if (!bSpikeSpotRecorded && Spike->GetPlantProgress() > 0.0f)
+			{
+				bSpikeSpotRecorded = true;
+				SpikeSpotAtStart = Spike->GetActorLocation();
+				SpikeYawAtStart = Spike->GetActorRotation().Yaw;
+			}
+			if (!bSpikeSpotRecorded)
+			{
+				return;
+			}
+			Character->AddMovementInput(Character->GetActorForwardVector(), 1.0f);
+			Controller->AddYawInput(1.5f);
+			Character->Jump();
+			++PushFrames;
+		}
+
 		void Expect(bool bCondition, const TCHAR* What)
 		{
 			if (!bCondition)
@@ -271,6 +320,12 @@ namespace ValorSpikeFlowTool
 		int32 CreditsBeforePlant = 0;
 		bool bDieMidPlant = false;
 		float ProgressAtDeath = 0.0f;
+		FVector LocationAtPress = FVector::ZeroVector;
+		float YawAtPress = 0.0f;
+		bool bSpikeSpotRecorded = false;
+		FVector SpikeSpotAtStart = FVector::ZeroVector;
+		float SpikeYawAtStart = 0.0f;
+		int32 PushFrames = 0;
 	};
 }
 

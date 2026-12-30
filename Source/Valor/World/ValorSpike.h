@@ -26,7 +26,7 @@ enum class EValorSpikeState : uint8
  *   서버와 소유 클라가 같은 플래그 + 같은 복제 상태(스파이크 상태·위치·소지자, 지점 상자)로 "지금 쓸 수 있나"(CanBeUsedBy)를 계산해
  *   설치·해체 중에는 둘 다 이동을 0으로 묶는다(예측과 서버 결과가 같다). 진행은 서버 틱이 쌓고 복제한다(HUD 진행 막대).
  * 규칙 결과(설치 보너스, 라운드 종료)는 경기 게임 모드가 정한다. 이 액터는 상태와 진행만 관리한다.
- * 모델: SK_ValorBeacon(Content/Asset/ValorSpike)과 펼침 애니메이션(4초 = 설치 시간). 설치하는 동안 소지자 앞 땅에 나타나
+ * 모델: SK_ValorBeacon(Content/Asset/ValorSpike)과 펼침 애니메이션(4초 = 설치 시간). 설치를 시작한 순간의 소지자 앞 땅에 고정돼 나타나
  *   설치 진행에 맞춰 펼쳐지고, 설치되면 다 펼친 모양으로 남는다. 설치 중에 소지자가 죽으면 그 순간의 모양으로 멈춘 채 떨어진다
  *   (DroppedPlantProgress로 복제, 다시 주워 설치하면 처음부터). 그냥 들고 있다 죽으면 허리 높이에서 땅으로 떨어진다.
  *   애니메이션 위치는 클라가 매 틱 직접 정한다(재생하지 않음). 데디 서버는 모양을 계산하지 않는다.
@@ -91,7 +91,11 @@ protected:
 
 	// 설치할 때 모델을 놓는 거리(소지자 발에서 앞쪽). 벽에 막히면 벽 앞.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.0"))
-	float PlantForwardCm = 45.0f;
+	float PlantForwardCm = 55.0f;
+
+	// 모델 크기 배율(1 = FBX 그대로, 접힌 지름 약 34cm·높이 26cm). 게임 안에서 맞춰 보려면 콘솔 valor.SpikeModelScale.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.1"))
+	float ModelScale = 1.6f;
 
 	// 들고 있다 죽었을 때 모델이 떨어지기 시작하는 높이(땅에서).
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.0"))
@@ -110,7 +114,7 @@ private:
 	void PlantAt(AValorCharacter& Planter);
 	void RefreshVisibility();
 	FVector FindGroundBelow(const FVector& Location) const;
-	// 설치 자리: 소지자 발 앞 PlantForwardCm(벽 앞에서 멈춤)의 땅, 소지자가 보는 방향.
+	// 설치 자리: 소지자 발 앞 PlantForwardCm(벽 앞에서 멈춤)의 땅, 소지자가 보는 방향. 설치를 시작할 때 한 번 정해 고정한다.
 	FTransform ComputePlantTransform(const AValorCharacter& Planter) const;
 	void SetDeployFraction(float Fraction);
 

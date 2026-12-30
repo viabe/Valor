@@ -115,6 +115,8 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual float GetMaxSpeed() const override;
+	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
+	virtual bool CanAttemptJump() const override;
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 	virtual void MoveAutonomous(float ClientTimeStamp, float DeltaTime, uint8 CompressedFlags, const FVector& NewAccel) override;
@@ -127,6 +129,8 @@ public:
 	// 지금 설치·해체할 수 있으면(AValorSpike::CanBeUsedBy) 서버와 소유 클라가 같이 이동을 0으로 묶는다.
 	void SetWantsToUseSpike(bool bNewWantsToUseSpike) { bWantsToUseSpike = bNewWantsToUseSpike; }
 	bool WantsToUseSpike() const { return bWantsToUseSpike; }
+	// 지금 스파이크 설치·해체로 묶였나(4 키 + 쓸 수 있음). 묶이면 수평 속도가 바로 0(미끄러지지 않음)이고 점프도 못 한다.
+	bool IsLockedBySpike() const;
 
 	// 이번 이동에 쓰는 속도 배율(장비 × 피격 감속, 양자화된 값).
 	uint8 GetEquipSpeedQuantized() const { return EquipSpeedQuantized; }

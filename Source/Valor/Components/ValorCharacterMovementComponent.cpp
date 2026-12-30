@@ -233,8 +233,7 @@ float UValorCharacterMovementComponent::GetMaxSpeed() const
 	}
 
 	// 스파이크 설치·해체 중에는 제자리에 묶인다(발로란트). 4 키 플래그 + 복제된 스파이크 상태로 서버와 소유 클라가 같이 판단한다.
-	const AValorCharacter* ValorOwner = Cast<AValorCharacter>(CharacterOwner);
-	if (bWantsToUseSpike && ValorOwner && AValorSpike::IsCharacterUsingSpike(*ValorOwner))
+	if (IsLockedBySpike())
 	{
 		return 0.0f;
 	}
@@ -254,6 +253,31 @@ float UValorCharacterMovementComponent::GetMaxSpeed() const
 	default:
 		return Super::GetMaxSpeed();
 	}
+}
+
+bool UValorCharacterMovementComponent::IsLockedBySpike() const
+{
+	const AValorCharacter* ValorOwner = Cast<AValorCharacter>(CharacterOwner);
+	return bWantsToUseSpike && ValorOwner && AValorSpike::IsCharacterUsingSpike(*ValorOwner);
+}
+
+void UValorCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+{
+	// 최대 속도 0만으로는 엔진이 제동(감속)으로 천천히 세워 달리다 설치하면 1m쯤 미끄러진다. 설치·해체 중에는 바로 세운다.
+	// 서버와 소유 클라가 같은 판단(IsLockedBySpike)으로 같이 세우므로 예측이 맞는다.
+	if (IsMovingOnGround() && IsLockedBySpike())
+	{
+		Velocity.X = 0.0f;
+		Velocity.Y = 0.0f;
+		return;
+	}
+	Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
+}
+
+bool UValorCharacterMovementComponent::CanAttemptJump() const
+{
+	// 설치·해체 중에는 점프로 빠져나가지 못한다(발로란트). 그만두려면 4 키를 뗀다.
+	return !IsLockedBySpike() && Super::CanAttemptJump();
 }
 
 void UValorCharacterMovementComponent::UpdateFromCompressedFlags(uint8 Flags)

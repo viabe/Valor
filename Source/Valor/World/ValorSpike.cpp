@@ -5,6 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/ValorCharacterMovementComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
@@ -13,6 +14,16 @@
 #include "ValorMatchGameMode.h"
 #include "ValorMatchTypes.h"
 #include "World/ValorSpikeSite.h"
+
+namespace
+{
+	// 크기를 게임 안에서 맞춰 보는 용도(0 = ModelScale 그대로). 예: valor.SpikeModelScale 2
+	TAutoConsoleVariable<float> CVarSpikeModelScale(
+		TEXT("valor.SpikeModelScale"),
+		0.0f,
+		TEXT("Spike model scale override for this machine (0 = use AValorSpike::ModelScale)."),
+		ECVF_Default);
+}
 
 AValorSpike::AValorSpike()
 {
@@ -165,9 +176,19 @@ void AValorSpike::TickServer(float DeltaSeconds)
 			return;
 		}
 
-		// 소지 중에는 소지자를 따라간다(떨어뜨릴 때 위치, HUD 표시용).
-		SetActorLocation(Carrier->GetActorLocation());
+		// 소지 중에는 소지자를 따라간다(떨어뜨릴 때 위치, HUD 표시용). 설치를 시작하면 그 순간 발 앞 자리에 고정한다
+		// (설치 중 고개를 돌려도 모델이 따라 돌지 않고, 설치·설치 중 사망도 그 자리 그대로). 복제 이동으로 클라도 같은 자리를 본다.
+		const bool bWasPlanting = PlantProgress > 0.0f;
+		if (!bWasPlanting)
+		{
+			SetActorLocation(Carrier->GetActorLocation());
+		}
 		PlantProgress = ValorSpikeRules::AdvancePlant(PlantProgress, DeltaSeconds, IsCharacterUsingSpike(*Carrier));
+		if (!bWasPlanting && PlantProgress > 0.0f)
+		{
+			const FTransform Spot = ComputePlantTransform(*Carrier);
+			SetActorLocationAndRotation(Spot.GetLocation(), Spot.GetRotation());
+		}
 		if (PlantProgress >= PlantSeconds)
 		{
 			PlantAt(*Carrier);
@@ -234,7 +255,7 @@ FTransform AValorSpike::ComputePlantTransform(const AValorCharacter& Planter) co
 	const FVector Forward = Facing.Vector();
 	const FVector Start = Planter.GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight - 25.0f);
 
-	// 앞이 벽이면 벽 15cm 앞에 놓는다(모델이 벽에 묻히지 않게).
+	// 앞이 벽이면 벽 30cm 앞에 놓는다(모델이 벽에 묻히지 않게).
 	float Distance = PlantForwardCm;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(ValorSpikePlantSpot), false, this);
@@ -244,7 +265,7 @@ FTransform AValorSpike::ComputePlantTransform(const AValorCharacter& Planter) co
 	}
 	if (Distance > 0.0f && GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Forward * Distance, ECC_WorldStatic, Params))
 	{
-		Distance = FMath::Max(0.0f, Hit.Distance - 15.0f);
+		Distance = FMath::Max(0.0f, Hit.Distance - 30.0f);
 	}
 	return FTransform(Facing, FindGroundBelow(Start + Forward * Distance));
 }
@@ -277,9 +298,7 @@ void AValorSpike::PlantAt(AValorCharacter& Planter)
 	DefuseProgress = 0.0f;
 	DefuseCheckpoint = 0.0f;
 	PlantedSiteName = Site ? Site->GetSiteName() : NAME_None;
-	// 설치하는 동안 모델이 펼쳐지던 자리(발 앞) 그대로.
-	const FTransform Spot = ComputePlantTransform(Planter);
-	SetActorLocationAndRotation(Spot.GetLocation(), Spot.GetRotation());
+	// 자리는 설치를 시작할 때 이미 발 앞에 고정했다(TickServer).
 	RefreshVisibility();
 
 	if (AValorMatchGameMode* MatchGameMode = GetWorld()->GetAuthGameMode<AValorMatchGameMode>())
@@ -310,12 +329,10 @@ void AValorSpike::DropAt(const FVector& Location)
 		return;
 	}
 
-	// 설치 중이었으면(발로란트처럼) 펼치던 모양 그대로 그 자리(발 앞)에 멈춘다. 아니면 쓰러진 자리 땅.
+	// 설치 중이었으면(발로란트처럼) 펼치던 모양 그대로 그 자리(설치 시작 때 고정한 발 앞)에 멈춘다. 아니면 쓰러진 자리 땅.
 	if (Carrier && PlantProgress > 0.0f)
 	{
-		const FTransform Spot = ComputePlantTransform(*Carrier);
 		DroppedPlantProgress = FMath::Min(PlantProgress, PlantSeconds);
-		SetActorLocationAndRotation(Spot.GetLocation(), Spot.GetRotation());
 	}
 	else
 	{
@@ -393,10 +410,10 @@ void AValorSpike::TickVisual(float DeltaSeconds)
 	{
 	case EValorSpikeState::Carried:
 		DisplayPlantProgress = ValorSpikeRules::SmoothPlantDisplay(DisplayPlantProgress, PlantProgress, DeltaSeconds);
+		// 자리는 서버가 설치 시작 때 고정한 액터 위치(복제 이동).
 		bVisible = Carrier && DisplayPlantProgress > 0.0f;
 		if (bVisible)
 		{
-			MeshTransform = ComputePlantTransform(*Carrier);
 			Fraction = ValorSpikeRules::GetDeployFraction(DisplayPlantProgress, PlantSeconds);
 		}
 		break;
@@ -427,6 +444,8 @@ void AValorSpike::TickVisual(float DeltaSeconds)
 	}
 	if (bVisible)
 	{
+		const float ScaleOverride = CVarSpikeModelScale.GetValueOnGameThread();
+		MeshTransform.SetScale3D(FVector(ScaleOverride > 0.0f ? ScaleOverride : ModelScale));
 		Mesh->SetWorldTransform(MeshTransform);
 		SetDeployFraction(Fraction);
 	}
@@ -434,7 +453,8 @@ void AValorSpike::TickVisual(float DeltaSeconds)
 
 void AValorSpike::SetDeployFraction(float Fraction)
 {
-	if (!DeployAnimation || FMath::IsNearlyEqual(Fraction, DisplayedDeployFraction, 0.0005f))
+	// 같은 값이면 건너뛴다(허용 오차를 두면 0.9996 → 1처럼 끝 값으로 못 가 덜 펼친 채 남는다).
+	if (!DeployAnimation || Fraction == DisplayedDeployFraction)
 	{
 		return;
 	}
