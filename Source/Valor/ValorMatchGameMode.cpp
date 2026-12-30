@@ -735,8 +735,9 @@ void AValorMatchGameMode::UpdateStartScreenHold()
 	}
 	else if (GetNumPlayers() > 0)
 	{
-		// 더 기다릴 사람이 없으므로 접속 대기 시간을 다 쓰지 않는다.
-		SetPhase(EValorRoundPhase::WaitingToStart, FMath::Clamp(PreMatchDelaySeconds, 0.1f, 1.0f));
+		// 더 기다릴 사람이 없으므로 접속 대기 없이 곧바로 요원 선택(또는 첫 라운드)으로 넘어간다.
+		GetWorldTimerManager().ClearTimer(PhaseTimerHandle);
+		HandlePhaseTimerExpired();
 	}
 }
 
