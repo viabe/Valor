@@ -32,6 +32,26 @@ namespace ValorSession
 		return Arguments;
 	}
 
+	EPlayTarget ChoosePlayTarget(const FString& SavedAddress, bool bServerOnThisPC, bool bCanStartLocalServer)
+	{
+		FString Host = SavedAddress.TrimStartAndEnd();
+		FString Port;
+		if (Host.Split(TEXT(":"), &Host, &Port) && FCString::Atoi(*Port) != DefaultPort)
+		{
+			return EPlayTarget::SavedAddress;
+		}
+		const bool bThisPC = Host.IsEmpty() || Host == TEXT("127.0.0.1") || Host.Equals(TEXT("localhost"), ESearchCase::IgnoreCase);
+		if (!bThisPC)
+		{
+			return EPlayTarget::SavedAddress;
+		}
+		if (bServerOnThisPC)
+		{
+			return EPlayTarget::ThisPC;
+		}
+		return bCanStartLocalServer ? EPlayTarget::StartLocalServer : EPlayTarget::SavedAddress;
+	}
+
 	bool IsAllowedNameChar(TCHAR Character)
 	{
 		return (FChar::IsAlnum(Character) && Character < 128) || Character == TEXT('_') || Character == TEXT('-');

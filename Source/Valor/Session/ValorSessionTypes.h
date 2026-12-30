@@ -43,6 +43,20 @@ namespace ValorSession
 	// 패키지면 ValorServer.exe에 맵 URL만. 로그는 따로 파일로(클라 로그와 섞이지 않게).
 	FString BuildLocalServerArguments(bool bEditorBinary, const FString& ProjectFile, const FString& ServerURL, int32 Port, const FString& LogFile);
 
+	// 시작 화면의 플레이 버튼이 갈 곳.
+	enum class EPlayTarget : uint8
+	{
+		// 저장된 주소의 서버(다른 PC, 또는 이 PC의 다른 포트).
+		SavedAddress,
+		// 이 PC에 이미 떠 있는 서버.
+		ThisPC,
+		// 이 PC에 데디 서버를 새로 띄우고 들어간다.
+		StartLocalServer
+	};
+
+	// 다른 서버 주소를 적어 둔 사람은 그 서버로, 아니면 이 PC의 서버로(없으면 띄운다). 띄울 수 없는 배포판은 저장된 주소로.
+	EPlayTarget ChoosePlayTarget(const FString& SavedAddress, bool bServerOnThisPC, bool bCanStartLocalServer);
+
 	// 이름: 영문·숫자·_·-만, 16자. URL·점수판에 그대로 쓸 수 있게 거른다(공백·?·= 제거).
 	FString SanitizePlayerName(const FString& Name);
 	bool IsAllowedNameChar(TCHAR Character);

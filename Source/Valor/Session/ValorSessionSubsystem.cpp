@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameMapsSettings.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "IPAddress.h"
 #include "Kismet/GameplayStatics.h"
@@ -16,6 +17,12 @@
 #include "UObject/UObjectGlobals.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogValorSession, Log, All);
+
+static TAutoConsoleVariable<int32> CVarValorPieStartScreen(
+	TEXT("Valor.PIE.StartScreen"),
+	1,
+	TEXT("1이면 에디터 PIE가 시작 화면부터 나온다(모든 창에서 플레이를 누르면 경기 시작). 0이면 바로 경기. 다음 PIE부터 적용."),
+	ECVF_Default);
 
 namespace
 {
@@ -113,6 +120,7 @@ bool UValorSessionSubsystem::JoinGame(const FString& Address, FString& OutError)
 	}
 
 	LastError.Reset();
+	MarkPieStartScreenDone();
 	ConnectingAddress = Address.TrimStartAndEnd();
 	UValorUserSettings& Settings = UValorUserSettings::Get();
 	Settings.SetLastJoinAddress(ConnectingAddress);
@@ -147,6 +155,12 @@ bool UValorSessionSubsystem::IsConnecting() const
 	return Context && (Context->PendingNetGame != nullptr || (!Context->TravelURL.IsEmpty() && !ConnectingAddress.IsEmpty()));
 }
 
+bool UValorSessionSubsystem::ShouldShowPieStartScreen() const
+{
+	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	return World && World->IsPlayInEditor() && !bPieStartScreenDone && CVarValorPieStartScreen.GetValueOnGameThread() != 0;
+}
+
 void UValorSessionSubsystem::ReturnToMainMenu()
 {
 	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
@@ -156,6 +170,7 @@ void UValorSessionSubsystem::ReturnToMainMenu()
 	}
 	IgnoreFailuresUntil = FPlatformTime::Seconds() + 3.0;
 	ConnectingAddress.Reset();
+	MarkPieStartScreenDone();
 	UE_LOG(LogValorSession, Log, TEXT("메인 메뉴로(넷 모드 %d)"), static_cast<int32>(World->GetNetMode()));
 	UGameplayStatics::OpenLevel(World, FName(*UGameMapsSettings::GetGameDefaultMap()), true, ValorSession::MenuOptions);
 }
@@ -232,6 +247,11 @@ void UValorSessionSubsystem::StopLocalServer()
 		FPlatformProcess::CloseProc(LocalServerProcess);
 	}
 	LocalServerProcess = FProcHandle();
+}
+
+bool UValorSessionSubsystem::HasServerOnThisPC() const
+{
+	return IsLocalServerRunning() || IsLocalUdpPortInUse(ValorSession::DefaultPort);
 }
 
 bool UValorSessionSubsystem::IsLocalServerRunning() const

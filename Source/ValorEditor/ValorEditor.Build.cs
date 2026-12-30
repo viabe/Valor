@@ -19,6 +19,13 @@ public class ValorEditor : ModuleRules
 			"Engine",
 			"AssetRegistry",
 			"UnrealEd",
+			// 기본 위젯 블루프린트 생성(ValorGenerateWidgets).
+			"UMG",
+			"UMGEditor",
+			"Slate",
+			"SlateCore",
+			// PIE 도구가 실제 키를 넣는다(EKeys).
+			"InputCore",
 			"Valor"
 		});
 	}

@@ -320,7 +320,14 @@ public:
 
 	// === 메인 메뉴(ValorMenuGameMode, 혼자) ===
 	// 이름·주소 입력 칸, 방 모드, 확인 메시지. HUD가 그리고 클릭을 넘긴다. 키보드 글자는 InputKey에서 받는다.
+	// PIE에서 경기 위에 띄운 시작 화면도 메뉴로 친다(아래 IsAtPieStartScreen).
 	bool IsInMainMenu() const;
+
+	// 에디터 PIE의 시작 화면(UValorSessionSubsystem::ShouldShowPieStartScreen). 서버 쪽 컨트롤러에도 값이 있어
+	// 경기 모드가 모두 플레이를 누를 때까지 시작을 미룬다. PIE가 아니면 서버는 이 알림을 무시한다(클라가 경기를 붙잡아 둘 수 없게).
+	bool IsAtPieStartScreen() const { return bPieStartScreen; }
+	UFUNCTION(Server, Reliable)
+	void ServerSetAtPieStartScreen(bool bAtStartScreen);
 	EValorMenuField GetMenuFocus() const { return MenuFocus; }
 	const FString& GetMenuNameText() const { return MenuNameText; }
 	const FString& GetMenuAddressText() const { return MenuAddressText; }
@@ -329,6 +336,11 @@ public:
 
 	void FocusMenuField(EValorMenuField Field);
 	void SetMenuHostMode(EValorHostMode Mode) { MenuHostMode = Mode; }
+	// 시작 화면의 플레이: 저장된 서버 → 이 PC에 떠 있는 서버 → 새로 띄운 로컬 서버 순으로 고른다(ValorSession::ChoosePlayTarget).
+	void MenuPlay();
+	// 시작 화면 뒤의 서버 화면(이름·주소·LAN 목록·로컬 서버, 캔버스). 시작 화면 위젯이 없으면 늘 이 화면이 보인다.
+	bool IsMenuServerPageOpen() const { return bMenuServerPageOpen; }
+	void SetMenuServerPageOpen(bool bOpen);
 	// 개발용: 이 PC에 데디 서버를 띄우고 붙는다 / 끈다.
 	void MenuStartLocalServer();
 	void MenuStopLocalServer();
@@ -358,6 +370,8 @@ public:
 	void ServerSellAbility(uint8 Slot);
 
 	virtual void PlayerTick(float DeltaTime) override;
+	virtual void BuildInputStack(TArray<UInputComponent*>& InputStack) override;
+	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& OutHiddenComponents) override;
 
 	// 마우스 시점: 이번 프레임 마우스 원시 이동량(카운트) × 설정 감도로 직접 돌린다(아래 cpp 설명).
 	virtual void UpdateRotation(float DeltaTime) override;
@@ -549,6 +563,11 @@ private:
 	FString MenuAddressText;
 	EValorHostMode MenuHostMode = EValorHostMode::Match;
 	FString MenuMessage;
+	bool bMenuServerPageOpen = false;
+
+	bool bPieStartScreen = false;
+	void OpenPieStartScreen();
+	void ClosePieStartScreen();
 	bool HandleMenuTextKey(const FInputKeyParams& Params);
 	void CommitMenuName();
 

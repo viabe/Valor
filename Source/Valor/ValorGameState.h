@@ -130,6 +130,9 @@ public:
 		// 받은 순간 무기 클래스에서 꺼낸 표시 이름. 기록은 GC가 추적하지 않는 배열이라 클래스 포인터는 다시 읽지 않는다.
 		FString WeaponDisplayName;
 		double LocalTime = 0.0;
+
+		// 받은 순서(1부터). 위젯이 어느 줄까지 만들었는지 센다(같은 프레임에 두 줄이 오면 시각이 같다).
+		uint32 Sequence = 0;
 	};
 
 	// 서버 전용 진입점: GameMode가 킬을 확정하면 호출한다.
@@ -303,6 +306,7 @@ private:
 	void BuildShopCatalog();
 
 	TArray<FKillFeedRecord> KillFeed;
+	uint32 LastKillFeedSequence = 0;
 
 	// UPROPERTY가 아니므로 클래스는 ShopWeaponClassRefs로 붙잡아 GC에서 지킨다.
 	TArray<FValorShopWeaponEntry> ShopWeapons;

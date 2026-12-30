@@ -301,6 +301,7 @@ void AValorGameState::MulticastAddKillFeedEntry_Implementation(const FValorKillF
 
 	FKillFeedRecord& Record = KillFeed.AddDefaulted_GetRef();
 	Record.Entry = Entry;
+	Record.Sequence = ++LastKillFeedSequence;
 	Record.WeaponDisplayName = ValorWeaponDisplay::GetDisplayName(Entry.WeaponClass);
 
 	const UWorld* World = GetWorld();

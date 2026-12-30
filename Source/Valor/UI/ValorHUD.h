@@ -15,6 +15,8 @@ class AValorFlameReturn;
 class UValorAbilityCastComponent;
 class UValorAgentAbility;
 class UValorAgentDefinition;
+class UValorHUDWidget;
+class UValorMainMenuWidget;
 
 /**
  * 발로란트식 크로스헤어 HUD(로컬 플레이어 전용).
@@ -25,7 +27,8 @@ class UValorAgentDefinition;
  * 구현: UMG 에셋 없이 AHUD 캔버스로 그려 C++만으로 동작한다(에셋 의존 0). 서버에는 HUD가 없으므로 비용이 없다.
  * 네트워크: 로컬 스프레이 상태(예측값)를 읽기만 한다. 서버 판정과 무관.
  * 조준선 모양과 설정 창(ValorHUDSettingsMenu.cpp)은 플레이어 설정(UValorUserSettings)을 읽고 쓴다.
- * 트레이드오프: 캔버스 드로잉은 UMG보다 꾸미기 어렵다. 디자인 단계에서 설정 창·조준선 미리보기를 UMG로 옮기면 된다(설정 값 구조는 그대로).
+ * 트레이드오프: 캔버스 드로잉은 UMG보다 꾸미기 어렵다. 그래서 화면을 하나씩 위젯으로 옮긴다(Docs/UI.md).
+ *   옮긴 것: 시작 화면, 체력·탄약·스킬·점수·킬피드. 위젯 블루프린트가 없으면 캔버스로 그린다.
  */
 UCLASS()
 class VALOR_API AValorHUD : public AHUD
@@ -34,6 +37,8 @@ class VALOR_API AValorHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+	virtual void ShowHUD() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// 구매 메뉴 칸 클릭(캔버스 클릭 영역). 이번 라운드에 산 칸이면 되팔고, 아니면 산다.
 	virtual void NotifyHitBoxClick(FName BoxName) override;
@@ -41,7 +46,18 @@ public:
 	// 지금 화면에 그려진 스킬 지도(열려 있지 않으면 nullptr). 커서 위치를 월드 자리로 바꿀 때 쓴다.
 	const FValorAbilityMapView* GetAbilityMapView() const { return bAbilityMapVisible ? &AbilityMapView : nullptr; }
 
+	// 화면에 올린 위젯(없으면 nullptr). 도구·테스트 확인용.
+	UValorHUDWidget* GetHUDWidget() const { return HUDWidget; }
+	UValorMainMenuWidget* GetMainMenuWidget() const { return MainMenuWidget; }
+
 protected:
+	// 화면에 쓸 위젯 블루프린트. 소프트 참조라 없어도 캔버스 화면으로 동작한다. 다른 위젯으로 바꾸려면 AValorHUD를 부모로 BP를 만들어 여기를 고친다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
+	TSoftClassPtr<UValorHUDWidget> HUDWidgetClass = TSoftClassPtr<UValorHUDWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorHUD.WBP_ValorHUD_C")));
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
+	TSoftClassPtr<UValorMainMenuWidget> MainMenuWidgetClass = TSoftClassPtr<UValorMainMenuWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorMainMenu.WBP_ValorMainMenu_C")));
+
 	// 조준선 모양(색·외곽선·가운데 점·안쪽/바깥 선)은 플레이어 설정(UValorUserSettings::Crosshair)에서 읽는다.
 	// 길이/두께/간격은 1080p 기준 픽셀이며 해상도에 비례해 확대된다.
 
@@ -139,6 +155,19 @@ protected:
 	float KillFeedDuration = 6.0f;
 
 private:
+	// 위젯을 올리고 이번 프레임 값을 넘긴다(ValorHUDWidgetHost.cpp). true면 같은 내용을 캔버스로 그리지 않는다.
+	bool UpdateHUDWidget();
+	bool UpdateStartScreen();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UValorHUDWidget> HUDWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UValorMainMenuWidget> MainMenuWidget;
+
+	bool bHUDWidgetTried = false;
+	bool bMainMenuWidgetTried = false;
+
 	// 조준경 화면: 머티리얼이 있으면 화면 전체에 그리고, 없으면 원형 마스크 + 조준선을 직접 그린다.
 	void DrawScopeOverlay(const class AValorWeaponBase& Weapon, float CenterX, float CenterY, float UIScale);
 	// 조준선(설정값) 한 벌: 안쪽·바깥 선 + 가운데 점. Scale = 1080p 대비 배율, 오차는 이미 화면 픽셀.

@@ -13,6 +13,7 @@
 #include "Player/ValorPlayerState.h"
 #include "Settings/ValorUserSettings.h"
 #include "UI/ValorAbilityMap.h"
+#include "UI/ValorHUDView.h"
 #include "ValorCharacter.h"
 #include "ValorMatchTypes.h"
 #include "World/ValorAgentEffects.h"
@@ -20,12 +21,6 @@
 
 namespace
 {
-	FString GetSlotKeyLabel(EValorAbilitySlot Slot)
-	{
-		static const EValorKeyAction Actions[] = {EValorKeyAction::Ability1, EValorKeyAction::Ability2, EValorKeyAction::Signature, EValorKeyAction::Ultimate};
-		return ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(Actions[static_cast<int32>(Slot)]));
-	}
-
 	const FLinearColor AbilityHintColor(0.9f, 0.9f, 0.9f, 1.0f);
 	const FLinearColor AbilityAccentColor(0.95f, 0.9f, 0.6f, 1.0f);
 }
@@ -58,28 +53,15 @@ void AValorHUD::DrawAbilityBar(float CenterX, float UIScale)
 		const int32 Charges = ValorPlayerState->GetAbilityCharges(Slot);
 		const bool bReady = bUltimate ? ValorPlayerState->GetUltimatePoints() >= Config.UltimatePointsRequired : Charges > 0;
 		const bool bHeld = CastComponent && CastComponent->IsHandBusy() && CastComponent->GetEffectiveState().Slot == Slot;
-		FString Amount = bUltimate ? FString::Printf(TEXT("%d/%d"), ValorPlayerState->GetUltimatePoints(), Config.UltimatePointsRequired) : FString::Printf(TEXT("x%d"), Charges);
-
-		// 재충전: 남은 초 또는 처치 수.
-		if (CastComponent && CastComponent->GetRecharges().IsValidIndex(SlotIndex) && ValorAbilityCastRules::NeedsRecharge(Config, Charges))
-		{
-			const FValorAbilityRecharge& Recharge = CastComponent->GetRecharges()[SlotIndex];
-			const double Remaining = Recharge.EndServerTime - CastComponent->GetTime();
-			if (Remaining > 0.0)
-			{
-				Amount = FString::Printf(TEXT("%ds"), FMath::CeilToInt32(Remaining));
-			}
-			else if (Config.RechargeKills > 0)
-			{
-				Amount = FString::Printf(TEXT("%d/%d KILLS"), Recharge.Kills, Config.RechargeKills);
-			}
-		}
+		const FValorAbilityRecharge* Recharge = CastComponent && CastComponent->GetRecharges().IsValidIndex(SlotIndex) ? &CastComponent->GetRecharges()[SlotIndex] : nullptr;
+		float RechargeProgress = 0.0f;
+		const FString Amount = ValorHUDText::GetAbilityAmount(Config, Charges, ValorPlayerState->GetUltimatePoints(), Recharge, CastComponent ? CastComponent->GetTime() : 0.0, RechargeProgress);
 
 		const float X = CenterX - (TotalWidth * 0.5f) + (SlotIndex * (BoxWidth + Gap));
 		const FLinearColor Background = bHeld ? FLinearColor(Agent->Color.R * 0.6f, Agent->Color.G * 0.6f, Agent->Color.B * 0.6f) : (bReady ? FLinearColor(0.1f, 0.45f, 0.4f, 1.0f) : FLinearColor::Black);
 		DrawRect2D(Background, X, Top, BoxWidth, BoxHeight, bHeld ? 0.95f : (bReady ? 0.75f : 0.45f));
 		const FLinearColor TextColor = bReady ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 1.0f);
-		DrawShadowedText(FString::Printf(TEXT("%s  %s"), *GetSlotKeyLabel(Slot), *Config.DisplayName.ToString().ToUpper()), TextColor, X + (6.0f * UIScale), Top + (4.0f * UIScale), SmallFont, UIScale, 0.0f);
+		DrawShadowedText(FString::Printf(TEXT("%s  %s"), *ValorHUDText::GetAbilityKeyLabel(Slot), *Config.DisplayName.ToString().ToUpper()), TextColor, X + (6.0f * UIScale), Top + (4.0f * UIScale), SmallFont, UIScale, 0.0f);
 		DrawShadowedText(Amount, bReady ? AbilityAccentColor : TextColor, X + BoxWidth - (6.0f * UIScale), Top + BoxHeight - (20.0f * UIScale), SmallFont, UIScale, 1.0f);
 	}
 }
@@ -132,7 +114,7 @@ void AValorHUD::DrawHeldAbility(float CenterX, float CenterY, float UIScale)
 			DrawBar(static_cast<float>((CastComponent->GetTime() - State.StartTime) / Config.CastSeconds), Agent->Color);
 			if (Config.bKeyCancelsCast)
 			{
-				DrawShadowedText(FString::Printf(TEXT("[%s] CANCEL"), *GetSlotKeyLabel(State.Slot)), AbilityHintColor, CenterX, HintY, SmallFont, UIScale, 0.5f);
+				DrawShadowedText(FString::Printf(TEXT("[%s] CANCEL"), *ValorHUDText::GetAbilityKeyLabel(State.Slot)), AbilityHintColor, CenterX, HintY, SmallFont, UIScale, 0.5f);
 			}
 		}
 		return;
@@ -182,7 +164,7 @@ void AValorHUD::DrawHeldAbility(float CenterX, float CenterY, float UIScale)
 	};
 	AddHint(TEXT("LMB"), Config.PrimaryHint);
 	AddHint(TEXT("RMB"), Config.AlternateHint);
-	AddHint(GetSlotKeyLabel(State.Slot), Config.Mode == EValorAbilityCastMode::Distance ? TEXT("CAST") : TEXT("PUT AWAY"));
+	AddHint(ValorHUDText::GetAbilityKeyLabel(State.Slot), Config.Mode == EValorAbilityCastMode::Distance ? TEXT("CAST") : TEXT("PUT AWAY"));
 	DrawShadowedText(Hints, CastComponent->IsReadyToCast() ? AbilityHintColor : FLinearColor(0.55f, 0.55f, 0.55f, 1.0f), CenterX, HintY, SmallFont, UIScale, 0.5f);
 }
 

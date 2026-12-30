@@ -56,6 +56,9 @@ public:
 	//   카운트다운 중에 인원이 줄면 다시 기다린다. 방장이 없으므로 서버 규칙으로 시작한다(개발 중에는 ValorSkipPhase로 바로 시작).
 	bool IsWaitingInLobby() const { return bLobby && CurrentPhase == EValorRoundPhase::WaitingToStart; }
 
+	// 에디터 PIE 전용: 시작 화면에 있는 창이 하나라도 있으면 경기 시작을 미루고, 모두 플레이를 누르면 시작한다.
+	void UpdateStartScreenHold();
+
 	// 요원 선택 단계(서버). 고르기는 같은 팀이 확정한 요원이면 거부, 확정은 고른 요원이 있어야 한다.
 	bool TrySelectAgent(AController* Player, TSubclassOf<class UValorAgentDefinition> AgentClass);
 	bool TryLockAgent(AController* Player);
@@ -356,6 +359,8 @@ private:
 	FTimerHandle PhaseTimerHandle;
 	EValorRoundPhase CurrentPhase = EValorRoundPhase::WaitingToStart;
 	bool bMatchScheduled = false;
+	// PIE 시작 화면 때문에 시작을 미루는 중(UpdateStartScreenHold).
+	bool bHeldByStartScreen = false;
 	int32 RoundNumber = 0;
 	int32 ScoreA = 0;
 	int32 ScoreB = 0;

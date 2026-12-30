@@ -230,7 +230,7 @@ void AValorMatchGameMode::HandleStartingNewPlayer_Implementation(APlayerControll
 	{
 		bMatchScheduled = true;
 		// 대기실이면 시간 없이(0) 기다린다(아래에서 인원이 차면 카운트다운). HUD는 대기실 안내를 보여 준다.
-		SetPhase(EValorRoundPhase::WaitingToStart, bLobby ? 0.0f : FMath::Max(PreMatchDelaySeconds, 0.1f));
+		SetPhase(EValorRoundPhase::WaitingToStart, bLobby || bHeldByStartScreen ? 0.0f : FMath::Max(PreMatchDelaySeconds, 0.1f));
 	}
 	UpdateLobbyCountdown();
 
@@ -305,6 +305,9 @@ void AValorMatchGameMode::HandlePlayerLeft()
 			UpdateSurrenderVote(Team);
 		}
 	}
+
+	// 시작 화면에 있던 PIE 창을 닫았으면 남은 창끼리 시작한다.
+	UpdateStartScreenHold();
 
 	if (IsWaitingInLobby())
 	{
@@ -700,9 +703,46 @@ void AValorMatchGameMode::PrepareStateForRound(AValorPlayerState& PlayerState, b
 	}
 }
 
+void AValorMatchGameMode::UpdateStartScreenHold()
+{
+	const UWorld* World = GetWorld();
+	bool bHold = false;
+	if (World && World->IsPlayInEditor() && CurrentPhase == EValorRoundPhase::WaitingToStart)
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			const AValorPlayerController* Controller = Cast<AValorPlayerController>(It->Get());
+			bHold |= Controller && Controller->IsAtPieStartScreen();
+		}
+	}
+	if (bHold == bHeldByStartScreen)
+	{
+		return;
+	}
+	bHeldByStartScreen = bHold;
+	if (CurrentPhase != EValorRoundPhase::WaitingToStart || !bMatchScheduled)
+	{
+		return;
+	}
+	UE_LOG(LogValorMatch, Log, TEXT("시작 화면: %s"), bHold ? TEXT("모두 플레이를 누를 때까지 기다림") : TEXT("시작"));
+	if (bHold)
+	{
+		SetPhase(EValorRoundPhase::WaitingToStart, 0.0f);
+	}
+	else if (bLobby)
+	{
+		UpdateLobbyCountdown();
+	}
+	else if (GetNumPlayers() > 0)
+	{
+		// 더 기다릴 사람이 없으므로 접속 대기 시간을 다 쓰지 않는다.
+		SetPhase(EValorRoundPhase::WaitingToStart, FMath::Clamp(PreMatchDelaySeconds, 0.1f, 1.0f));
+	}
+}
+
 void AValorMatchGameMode::UpdateLobbyCountdown()
 {
-	if (!IsWaitingInLobby())
+	if (!IsWaitingInLobby() || bHeldByStartScreen)
 	{
 		return;
 	}
@@ -1357,6 +1397,8 @@ void AValorMatchGameMode::ReturnToWaiting(const TCHAR* Reason)
 	{
 		SetPhase(EValorRoundPhase::WaitingToStart, Humans > 0 ? FMath::Max(PreMatchDelaySeconds, 0.1f) : 0.0f);
 	}
+	bHeldByStartScreen = false;
+	UpdateStartScreenHold();
 }
 
 void AValorMatchGameMode::ResetMatch()

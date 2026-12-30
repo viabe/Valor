@@ -1,6 +1,7 @@
-// 메인 메뉴 화면(AValorHUD의 일부, 메뉴 게임 모드에서만 그린다).
+// 서버 화면(AValorHUD의 일부, 메뉴 게임 모드에서만 그린다). 시작 화면 위젯(WBP_ValorMainMenu)의 서버 버튼으로 연다.
+// 위젯 블루프린트가 없으면 이 화면이 시작 화면을 대신한다.
 //
-// 왼쪽: 제목과 PLAY / SETTINGS / QUIT. 오른쪽: 이름, 서버 참가(주소), 로컬 데디 서버(개발용), 접속 중·실패 표시.
+// 왼쪽: 제목과 BACK(위젯이 없으면 PLAY) / SETTINGS / QUIT. 오른쪽: 이름, 서버 참가(주소), 로컬 데디 서버(개발용), 접속 중·실패 표시.
 // 입력 칸 글자는 컨트롤러(InputKey)가 받고, 여기서는 그리기와 클릭만 한다. 캔버스 기본 폰트라 글자는 영어다.
 
 #include "UI/ValorHUD.h"
@@ -44,6 +45,18 @@ void AValorHUD::HandleMainMenuHitBox(const FString& BoxName)
 	{
 		ValorController->FocusMenuField(EValorMenuField::None);
 		ValorController->SetSettingsOpen(true);
+	}
+	else if (BoxName == TEXT("Menu_Play"))
+	{
+		// 서버 화면에서 시작 화면으로. 위젯이 없으면 이 화면이 시작 화면이라 바로 들어간다.
+		if (MainMenuWidget)
+		{
+			ValorController->SetMenuServerPageOpen(false);
+		}
+		else
+		{
+			ValorController->MenuPlay();
+		}
 	}
 	else if (BoxName == TEXT("Menu_Quit"))
 	{
@@ -187,7 +200,7 @@ void AValorHUD::DrawMainMenu(float RequestedScale)
 	DrawShadowedText(TEXT("TACTICAL SHOOTER  -  PROTOTYPE"), HintColor, X(4.0f), Y(96.0f), SmallFont, MenuTextScale, 0.0f);
 	const float NavWidth = 260.0f * S;
 	const float NavHeight = 54.0f * S;
-	DrawButton(X(0.0f), Y(180.0f), NavWidth, NavHeight, TEXT("PLAY"), true, TEXT("Menu_Play"), MediumFont);
+	DrawButton(X(0.0f), Y(180.0f), NavWidth, NavHeight, MainMenuWidget ? TEXT("BACK") : TEXT("PLAY"), true, TEXT("Menu_Play"), MediumFont);
 	DrawButton(X(0.0f), Y(246.0f), NavWidth, NavHeight, TEXT("SETTINGS"), false, TEXT("Menu_Settings"), MediumFont);
 	DrawButton(X(0.0f), Y(312.0f), NavWidth, NavHeight, TEXT("QUIT"), false, TEXT("Menu_Quit"), MediumFont);
 

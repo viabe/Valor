@@ -27,6 +27,7 @@
 #include "World/ValorSpikeSite.h"
 #include "Settings/ValorUserSettings.h"
 #include "Session/ValorSessionSubsystem.h"
+#include "UI/ValorHUDView.h"
 
 namespace
 {
@@ -91,7 +92,11 @@ void AValorHUD::DrawHUD()
 	// 메인 메뉴: 게임 HUD(크로스헤어 등) 없이 메뉴와 설정 창만.
 	if (const AValorPlayerController* MenuController = Cast<AValorPlayerController>(PlayerOwner); MenuController && MenuController->IsInMainMenu())
 	{
-		DrawMainMenu(TextUIScale);
+		// 시작 화면 위젯이 없거나 서버 화면을 열었으면 캔버스 메뉴.
+		if (!UpdateStartScreen())
+		{
+			DrawMainMenu(TextUIScale);
+		}
 		if (IsSettingsMenuOpen())
 		{
 			DrawSettingsMenu(TextUIScale);
@@ -109,6 +114,9 @@ void AValorHUD::DrawHUD()
 
 	const AValorCharacter* Character = Cast<AValorCharacter>(PlayerOwner->GetPawn());
 	const UValorCombatComponent* CombatComponent = Character ? Character->GetCombatComponent() : nullptr;
+
+	// 체력·탄약·스킬·점수·킬피드는 위젯이 맡는다.
+	const bool bWidgetHUD = UpdateHUDWidget();
 
 	// 죽은 동안(부활 전까지 시체에 빙의된 상태)은 사망 화면이 크로스헤어·체력/탄약 표시를 대신한다.
 	const bool bLocalDead = Character && !Character->IsAlive();
@@ -164,25 +172,34 @@ void AValorHUD::DrawHUD()
 		DrawHitMarker(CenterX, CenterY, UIScale);
 		if (Character)
 		{
-			DrawVitals(*Character, CombatComponent, CenterX, TextUIScale);
+			if (!bWidgetHUD)
+			{
+				DrawVitals(*Character, CombatComponent, CenterX, TextUIScale);
+			}
 			DrawTagDebug(*Character, CenterX, CenterY, TextUIScale);
 		}
 	}
 
-	DrawKillFeed(TextUIScale);
-	DrawScore(CenterX, TextUIScale);
+	if (!bWidgetHUD)
+	{
+		DrawKillFeed(TextUIScale);
+		DrawScore(CenterX, TextUIScale);
+	}
 
 	if (UsesRounds())
 	{
 		DrawRevealedEnemies(TextUIScale);
 		DrawSpikeStatus(CenterX, CenterY, TextUIScale);
-		DrawMatchStatus(CenterX, TextUIScale);
+		if (!bWidgetHUD)
+		{
+			DrawMatchStatus(CenterX, TextUIScale);
+		}
 		DrawRoundBanner(CenterX, CenterY, TextUIScale);
 		DrawSurrenderVote(TextUIScale);
 		DrawAfkWarning(CenterX, CenterY, TextUIScale);
 		DrawMapVote(CenterX, TextUIScale);
 		DrawRangeStats(TextUIScale);
-		if (!bLocalDead)
+		if (!bLocalDead && !bWidgetHUD)
 		{
 			DrawCredits(TextUIScale);
 			DrawAbilityBar(CenterX, TextUIScale);
@@ -769,16 +786,7 @@ void AValorHUD::DrawKillFeed(float UIScale)
 		const float Alpha = FMath::Clamp(KillFeedDuration - Age, 0.0f, 1.0f);
 		const FValorKillFeedEntry& Entry = Record.Entry;
 
-		FString WeaponTag = Record.WeaponDisplayName.ToUpper();
-		if (Entry.bHeadshot)
-		{
-			WeaponTag += WeaponTag.IsEmpty() ? TEXT("HEADSHOT") : TEXT(" + HEADSHOT");
-		}
-		if (Entry.bWallbang)
-		{
-			WeaponTag += WeaponTag.IsEmpty() ? TEXT("WALLBANG") : TEXT(" + WALLBANG");
-		}
-
+		const FString WeaponTag = ValorHUDText::GetKillTag(Entry, Record.WeaponDisplayName);
 		FString Line = Entry.KillerName.IsEmpty() ? FString() : Entry.KillerName + TEXT("   ");
 		if (!WeaponTag.IsEmpty())
 		{
@@ -897,11 +905,7 @@ namespace ValorMatchHUD
 	const FLinearColor AllyColor(0.35f, 0.95f, 0.8f, 1.0f);
 	const FLinearColor EnemyColor(1.0f, 0.35f, 0.35f, 1.0f);
 
-	FString FormatTime(float Seconds)
-	{
-		const int32 Total = FMath::CeilToInt(FMath::Max(Seconds, 0.0f));
-		return FString::Printf(TEXT("%d:%02d"), Total / 60, Total % 60);
-	}
+	using ValorHUDText::FormatTime;
 
 	const TCHAR* CategoryLabel(EValorWeaponCategory Category)
 	{
@@ -1182,8 +1186,7 @@ void AValorHUD::DrawMatchStatus(float CenterX, float UIScale)
 	UFont* SmallFont = GEngine->GetSmallFont();
 	const float TimeRemaining = ValorGameState->GetPhaseTimeRemaining();
 	const FString TimeText = TimeRemaining >= 0.0f ? ValorMatchHUD::FormatTime(TimeRemaining) : TEXT("--:--");
-	const bool bTimeLow = (ValorGameState->GetRoundPhase() == EValorRoundPhase::SpikePlanted)
-		|| (ValorGameState->GetRoundPhase() == EValorRoundPhase::Combat && TimeRemaining >= 0.0f && TimeRemaining <= 10.0f);
+	const bool bTimeLow = ValorHUDText::IsTimeLow(*ValorGameState);
 	const FLinearColor TimeColor = bTimeLow ? ValorMatchHUD::EnemyColor : FLinearColor::White;
 
 	const float RowY = Top + (6.0f * UIScale);
@@ -1191,47 +1194,12 @@ void AValorHUD::DrawMatchStatus(float CenterX, float UIScale)
 	DrawShadowedText(TimeText, TimeColor, CenterX, RowY, LargeFont, 1.1f * UIScale, 0.5f);
 	DrawShadowedText(FString::FromInt(ValorGameState->GetTeamScore(EnemyTeam)), ValorMatchHUD::EnemyColor, CenterX + (100.0f * UIScale), RowY, LargeFont, 1.3f * UIScale, 0.5f);
 
-	FString PhaseText;
-	switch (ValorGameState->GetRoundPhase())
-	{
-	case EValorRoundPhase::WaitingToStart: PhaseText = TEXT("WAITING FOR PLAYERS"); break;
-	case EValorRoundPhase::AgentSelect: PhaseText = TEXT("AGENT SELECT"); break;
-	case EValorRoundPhase::BuyPhase:
-		// 사격장(8-6)은 끝나지 않는 구매 단계.
-		PhaseText = ValorGameState->IsPracticeRange()
-			? FString::Printf(TEXT("PRACTICE RANGE  |  SHOP (%s)"), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu)))
-			: FString::Printf(TEXT("ROUND %d  |  BUY PHASE (%s)"), ValorGameState->GetRoundNumber(), *ValorKeyBindingRules::GetKeyLabel(UValorUserSettings::Get().GetKey(EValorKeyAction::BuyMenu)));
-		break;
-	case EValorRoundPhase::Combat:
-	case EValorRoundPhase::RoundEnd: PhaseText = FString::Printf(TEXT("ROUND %d"), ValorGameState->GetRoundNumber()); break;
-	case EValorRoundPhase::SpikePlanted:
-	{
-		const AValorSpike* Spike = AValorSpike::FindSpike(GetWorld());
-		PhaseText = FString::Printf(TEXT("ROUND %d  |  SPIKE PLANTED %s"), ValorGameState->GetRoundNumber(), Spike ? *Spike->GetPlantedSiteName().ToString() : TEXT(""));
-		break;
-	}
-	case EValorRoundPhase::MatchEnd: PhaseText = TEXT("MATCH OVER"); break;
-	default: break;
-	}
-
-	const EValorTeamSide LocalSide = ValorGameState->GetSideOfTeam(LocalTeam);
-	if (ValorGameState->GetRoundNumber() > 0 && LocalSide != EValorTeamSide::None)
-	{
-		PhaseText += LocalSide == EValorTeamSide::Attack ? TEXT("  |  ATTACK") : TEXT("  |  DEFENSE");
-	}
-
+	const FString PhaseText = ValorHUDText::GetPhaseText(*ValorGameState, LocalTeam);
 	DrawShadowedText(PhaseText, FLinearColor(0.9f, 0.9f, 0.9f, 1.0f), CenterX, Top + BoxHeight - (22.0f * UIScale), SmallFont, UIScale, 0.5f);
 
-	// 대기실(데디 서버 ?Lobby=1): 사람 수 / 시작에 필요한 수. 다 모이면 위 시간이 카운트다운이 된다.
-	if (ValorGameState->GetRoundPhase() == EValorRoundPhase::WaitingToStart && ValorGameState->GetLobbyMinPlayers() > 0)
+	const FString LobbyText = ValorHUDText::GetLobbyText(*ValorGameState);
+	if (!LobbyText.IsEmpty())
 	{
-		int32 Humans = 0;
-		for (const APlayerState* Player : ValorGameState->PlayerArray)
-		{
-			Humans += Player && !Player->IsABot() ? 1 : 0;
-		}
-		const FString LobbyText = FString::Printf(TEXT("LOBBY  |  %d / %d PLAYERS  |  %s  |  F10: SWITCH TEAM"), Humans, ValorGameState->GetLobbyMinPlayers(),
-			TimeRemaining >= 0.0f ? TEXT("MATCH STARTS SOON") : TEXT("WAITING FOR PLAYERS TO JOIN"));
 		DrawShadowedText(LobbyText, FLinearColor(0.95f, 0.9f, 0.6f, 1.0f), CenterX, Top + BoxHeight + (8.0f * UIScale), SmallFont, UIScale, 0.5f);
 	}
 }

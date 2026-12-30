@@ -4,6 +4,8 @@
 
 ## 1. 메인 메뉴
 
+처음 보이는 시작 화면은 위젯 `WBP_ValorMainMenu`다([UI.md](UI.md) 2절): 플레이를 누르면 바로 게임으로 들어간다. 아래 표는 시작 화면의 `서버` 버튼으로 여는 서버 화면이다(`BACK`이나 Esc로 돌아온다).
+
 | 칸 | 내용 |
 |---|---|
 | NAME | 점수판·킬피드에 보이는 이름. 영문·숫자·`_`·`-`, 16자. 처음 켜면 `Player####`를 만든다(컴퓨터 계정 이름은 쓰지 않는다) |
@@ -26,7 +28,7 @@
 
 | 방법 | 명령 |
 |---|---|
-| 에디터 PIE | Net Mode `Play As Client`(에디터 안에서 데디 서버 + 클라). 지금까지처럼 바로 경기 |
+| 에디터 PIE | Net Mode `Play As Client`(에디터 안에서 데디 서버 + 클라). 시작 화면에서 플레이를 누르면 경기([UI.md](UI.md) 2절) |
 | 개발용(쿠킹 없이) | `UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2" -server -log` |
 | 메뉴에서 | `START LOCAL SERVER`(위 명령을 창 없이 띄움, 로그는 `Saved/Logs/LocalServer.log`, 최소 1명) |
 | 패키지 | Server 대상(`ValorServer`)으로 패키징한 `ValorServer.exe "/Game/Maps/ThridPersonExampleMap?Lobby=1?MinPlayers=2"`. 클라 폴더에 같이 두면 메뉴의 로컬 서버 버튼이 그것을 띄운다 |
@@ -150,7 +152,7 @@
   - `LocalMapOptions=?game=Menu`: 클라가 기본 맵을 열 때(켤 때, 끊겨서 엔진이 기본 맵으로 보낼 때) 메인 메뉴가 된다.
   - `+GameModeClassAliases=(Name="Menu", ...)`: `?game=Menu` 별칭.
 - `DedicatedServerEngine.ini`(데디 서버에서만 읽는다): `LocalMapOptions=`를 비워 서버가 메뉴 모드로 열리지 않게 한다. 서버 기본 맵은 원래대로 `ServerDefaultMap`(경기 맵).
-- 에디터 PIE와 도구는 맵을 직접 열어서 이 설정을 타지 않는다.
+- 에디터 PIE와 도구는 맵을 직접 열어서 이 설정을 타지 않는다. PIE의 시작 화면은 경기 위에 따로 띄운다(`Valor.PIE.StartScreen`).
 
 ## 6. 확인 도구
 
@@ -165,5 +167,5 @@
 
 ## 7. 나중에
 
-- 디자인: 메뉴·대기실을 UMG로(지금은 캔버스, 영어 기본 폰트).
+- 디자인: 서버 화면·대기실을 UMG로(시작 화면은 옮김, UI.md).
 - 인터넷 서버 목록, 초대·친구, NAT 통과(Steam 등 온라인 서브시스템), 맵 고르기.

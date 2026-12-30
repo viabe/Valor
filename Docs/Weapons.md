@@ -288,32 +288,13 @@
    - 오퍼레이터는 우클릭으로 2.5배 → 5배 → 해제가 되는지, 쏘면 조준이 풀리는지 본다. 아웃로는 조준이 유지되고 두 번째 발이 튀어야 한다.
    - 반동 확인은 `Valor.Debug.Recoil 1`, 멀티 확인은 PIE 2인 + Play As Client로 한다.
 
-## 6-1. UI 설정 가이드
+## 6-1. UI
 
-지금 C++ HUD(`ValorHUD`, 캔버스)는 크로스헤어·조준경만 그린다. 탄약·무기 이름·줍기 안내 같은 정보 UI는 **UMG 위젯**으로 만드는 것을 권장한다(프로젝트 규칙상 블루프린트는 UI에 쓴다).
+탄약·무기 이름·무기 칸은 위젯 `WBP_ValorHUD`가 보여 준다. 위젯 이름과 고치는 방법은 [UI.md](UI.md)에 있다.
 
-**위젯 구성 예시(`WBP_ValorHUD`)**
-
-| 영역 | 내용 | 바인딩(블루프린트에서 호출) |
-|---|---|---|
-| 오른쪽 아래 | 탄약 `25 / 50` | Combat Component → `GetDisplayedMagazineAmmo` / `GetDisplayedReserveAmmo` |
-| 탄약 위 | 무기 이름 | `GetEquippedWeaponDisplayName` |
-| 탄약 옆 | 재장전 표시 | `IsReloading` |
-| 화면 중앙 아래 | 줍기 안내 `[F] 팬텀 줍기` | `GetPickupInView` → 유효하면 표시, 이름은 픽업의 `GetWeaponDisplayName` |
-| 조준 중 | 줌 배율 표시(2.5x/5x) | `GetZoomLevel` |
-| 조준경 화면 | 탄약·무기 UI를 흐리게 하거나 숨김 | `IsScopeOverlayActive` |
-
-**만드는 순서**
-1. 콘텐츠 브라우저에서 위젯 블루프린트 `WBP_ValorHUD`를 만든다.
-2. 플레이어 컨트롤러 BP(또는 캐릭터 BP)의 BeginPlay에서 로컬 플레이어일 때만 Create Widget → Add to Viewport로 띄운다.
-3. 위젯에서 Get Owning Player Pawn → Cast To ValorCharacter → Get Combat Component를 캐시한다.
-4. 탄약·이름은 Tick 바인딩으로 매 프레임 읽어도 가볍다. 줍기 안내(`GetPickupInView`)는 월드를 한 번 훑으므로 0.1초 타이머로 갱신한다.
-
-**원칙**
 - UI는 읽기만 한다. 탄약·줍기 판정은 서버가 확정한다.
 - 탄약 표시는 예측값이라 쏘는 즉시 줄어든다(서버 결과를 기다리면 RTT만큼 늦게 보인다).
-- 크로스헤어는 C++ HUD에 그대로 둔다(탄퍼짐 확대 표시가 스프레이 계산과 연결돼 있다). 모양만 바꾸려면 `ValorHUD`의 Crosshair 항목을 조정한다.
-- 조준경 화면에서는 발로란트처럼 탄약 UI를 최소화하면 몰입감이 좋다.
+- 크로스헤어와 조준경은 캔버스 HUD에 둔다(탄퍼짐 확대 표시가 스프레이 계산과 연결돼 있다). 모양만 바꾸려면 `ValorHUD`의 Crosshair 항목을 조정한다.
 
 ## 7. 정확도를 더 올리려면
 

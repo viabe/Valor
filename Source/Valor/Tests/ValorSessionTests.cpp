@@ -18,6 +18,17 @@ bool FValorSessionRulesTest::RunTest(const FString& Parameters)
 	const FString PackagedArguments = ValorSession::BuildLocalServerArguments(false, TEXT("D:/P/Valor.uproject"), TEXT("/Game/M?game=DM"), 7778, TEXT("S.log"));
 	TestEqual(TEXT("패키지 서버 인자"), PackagedArguments, FString(TEXT("/Game/M?game=DM -port=7778 -log -unattended -nosound -abslog=\"S.log\"")));
 
+	// 시작 화면의 플레이: 다른 서버를 적어 뒀으면 거기로, 아니면 이 PC의 서버로(없으면 띄운다).
+	using ValorSession::ChoosePlayTarget;
+	using ValorSession::EPlayTarget;
+	TestTrue(TEXT("다른 PC 주소"), ChoosePlayTarget(TEXT("192.168.0.5"), true, true) == EPlayTarget::SavedAddress);
+	TestTrue(TEXT("이 PC의 다른 포트"), ChoosePlayTarget(TEXT("127.0.0.1:7790"), true, true) == EPlayTarget::SavedAddress);
+	TestTrue(TEXT("이 PC에 서버가 떠 있음"), ChoosePlayTarget(TEXT("127.0.0.1"), true, true) == EPlayTarget::ThisPC);
+	TestTrue(TEXT("localhost:7777도 이 PC"), ChoosePlayTarget(TEXT(" LocalHost:7777 "), true, false) == EPlayTarget::ThisPC);
+	TestTrue(TEXT("서버가 없으면 띄움"), ChoosePlayTarget(TEXT("127.0.0.1:7777"), false, true) == EPlayTarget::StartLocalServer);
+	TestTrue(TEXT("빈 주소도 띄움"), ChoosePlayTarget(FString(), false, true) == EPlayTarget::StartLocalServer);
+	TestTrue(TEXT("띄울 수 없는 배포판"), ChoosePlayTarget(TEXT("127.0.0.1"), false, false) == EPlayTarget::SavedAddress);
+
 	// 이름: 영문·숫자·_·-만, 16자.
 	TestEqual(TEXT("공백·기호 제거"), ValorSession::SanitizePlayerName(TEXT(" Hello World!?=")), FString(TEXT("HelloWorld")));
 	TestEqual(TEXT("_ - 유지"), ValorSession::SanitizePlayerName(TEXT("ace_shot-1")), FString(TEXT("ace_shot-1")));

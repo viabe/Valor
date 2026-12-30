@@ -13,7 +13,10 @@
 #include "Sockets.h"
 #include "IPAddress.h"
 #include "Settings/ValorUserSettings.h"
+#include "Components/Button.h"
+#include "Tests/ValorWidgetToolCommon.h"
 #include "UI/ValorHUD.h"
+#include "UI/ValorMainMenuWidget.h"
 #include "UnrealClient.h"
 #include "ValorGameState.h"
 #include "ValorMenuGameMode.h"
@@ -22,9 +25,10 @@
 
 // =====================================================================================================
 // 개발 도구: 메인 메뉴 혼자 확인(맵 없이 켜면 기본 맵 + ?game=Menu = 메뉴).
+//  0) 시작 화면 위젯: 실제 마우스로 누른다. 잠긴 버튼(전적·요원·무기고·상점)은 반응 없음, 서버 버튼 → 서버 화면 → Esc로 돌아옴.
 //  1) 메뉴: 캐릭터 없음, 커서 보임. 실제 키로 이름 입력(Shift, Backspace, Enter) → 설정에 저장.
 //  2) 주소: 잘못된 포트 → 오류 문구, 확인으로 지움. 아무도 없는 포트 → 접속 중 표시 → 취소.
-//  3) START LOCAL SERVER(경기) → 이 PC에 데디 서버 프로세스를 띄우고 붙음, 대기실(최소 1명) → 카운트다운 뒤 저절로 시작, 내 이름.
+//  3) 플레이(실제 마우스) → 이 PC에 데디 서버 프로세스를 띄우고 붙음, 대기실(최소 1명) → 카운트다운 뒤 저절로 시작, 내 이름.
 //  4) F10 → LEAVE MATCH 두 번 → 메뉴로(오류 없음, 로컬 서버는 계속) → STOP LOCAL SERVER로 프로세스 끄기.
 //  캡처: Saved/MenuFlow. 끝나면 이름·주소를 처음대로 되돌린다. 로그는 MENU로 시작한다.
 // 실행:
@@ -105,6 +109,45 @@ namespace ValorMenuFlowTool
 				Test->AddInfo(FString::Printf(TEXT("MENU start: map=%s pawn=%s cursor=%d name=%s localIp=%s"), *World->GetMapName(), *GetNameSafe(Controller->GetPawn()),
 					Controller->bShowMouseCursor ? 1 : 0, *SavedName, *Session->GetLocalAddress()));
 				Expect(Controller->GetPawn() == nullptr && Controller->bShowMouseCursor, TEXT("메뉴: 캐릭터 없음, 커서 보임"));
+
+				// 0) 시작 화면이 한 번 그려질 때까지 기다렸다가 누른다.
+				Step = 100;
+				Wait(0.7);
+				return false;
+
+			case 100:
+			{
+				const UValorMainMenuWidget* Menu = HUD->GetMainMenuWidget();
+				Expect(Menu && Menu->IsVisible(), TEXT("시작 화면 위젯이 보임"));
+				for (const TCHAR* Name : {TEXT("RecordButton"), TEXT("AgentsButton"), TEXT("ArmoryButton"), TEXT("StoreButton")})
+				{
+					const UButton* Locked = Menu ? Cast<UButton>(Menu->GetWidgetFromName(Name)) : nullptr;
+					Expect(Locked && !Locked->GetIsEnabled() && ValorWidgetTool::ClickWidget(Menu, Name), TEXT("아직 없는 화면의 버튼은 비활성"));
+				}
+				FScreenshotRequest::RequestScreenshot(OutputDirectory / TEXT("Start.png"), true, false);
+				Step = 101;
+				Wait(0.4);
+				return false;
+			}
+
+			case 101:
+				Expect(!Session->IsConnecting() && !Controller->IsMenuServerPageOpen() && !Controller->IsSettingsOpen(), TEXT("잠긴 버튼을 눌러도 아무 일도 없음"));
+				Expect(ValorWidgetTool::ClickWidget(HUD->GetMainMenuWidget(), TEXT("ServerButton")) && Controller->IsMenuServerPageOpen(), TEXT("서버 버튼 → 서버 화면"));
+				Step = 102;
+				Wait(0.4);
+				return false;
+
+			case 102:
+				Expect(!HUD->GetMainMenuWidget()->IsVisible() && HUD->GetHitBoxWithName(TEXT("Menu_Join")) != nullptr, TEXT("서버 화면이 열리고 시작 화면은 숨음"));
+				FScreenshotRequest::RequestScreenshot(OutputDirectory / TEXT("Server_Page.png"), true, false);
+				QueueTap(EKeys::Escape);
+				Step = 103;
+				Wait(0.4);
+				return false;
+
+			case 103:
+				// 큐에 넣은 Esc가 처리된 다음 프레임.
+				Expect(!Controller->IsMenuServerPageOpen(), TEXT("Esc로 시작 화면으로"));
 
 				// 1) 이름 칸에 실제 키로 입력: 지우고 "Tester_1"(공백은 거른다).
 				HUD->NotifyHitBoxClick(TEXT("Menu_Field_Name"));
@@ -193,8 +236,8 @@ namespace ValorMenuFlowTool
 				Test->AddInfo(FString::Printf(TEXT("MENU after cancel: connecting=%d inMenu=%d error=%s"), Session->IsConnecting() ? 1 : 0, Controller->IsInMainMenu() ? 1 : 0, *Session->GetLastError()));
 				Expect(!Session->IsConnecting() && Controller->IsInMainMenu(), TEXT("취소하면 접속을 멈추고 메뉴에 남음"));
 
-				// 설정 창: 메뉴 버튼으로 열고 실제 Esc로 닫는다.
-				HUD->NotifyHitBoxClick(TEXT("Menu_Settings"));
+				// 설정 창: 시작 화면의 설정 버튼을 마우스로 눌러 열고 실제 Esc로 닫는다(버튼이 키보드 초점을 가져가지 않는지도 확인).
+				ValorWidgetTool::ClickWidget(HUD->GetMainMenuWidget(), TEXT("SettingsButton"));
 				Expect(Controller->IsSettingsOpen(), TEXT("메뉴에서 설정 창 열림"));
 				QueueTap(EKeys::Escape);
 				Step = 53;
@@ -234,9 +277,33 @@ namespace ValorMenuFlowTool
 				PortBlocker.Reset();
 				HUD->NotifyHitBoxClick(TEXT("Menu_Ok"));
 
-				// 3) 로컬 데디 서버(경기, 최소 1명) 띄우고 붙기.
-				HUD->NotifyHitBoxClick(TEXT("Menu_StartServer"));
+				// 3) 이 PC 주소로 되돌리고 플레이를 마우스로 누른다: 로컬 데디 서버(경기, 최소 1명)를 띄우고 붙는다.
+				HUD->NotifyHitBoxClick(TEXT("Menu_Field_Address"));
+				for (int32 Index = 0; Index < 40; ++Index)
+				{
+					QueueTap(EKeys::BackSpace);
+				}
+				QueueAddress(TEXT("127.0.0.1"));
+				Step = 56;
+				return false;
+
+			case 56:
+				Expect(ValorWidgetTool::ClickWidget(HUD->GetMainMenuWidget(), TEXT("PlayButton")), TEXT("플레이 버튼이 화면에 있음"));
+				Test->AddInfo(FString::Printf(TEXT("MENU play: connecting=%d serverRunning=%d message=%s"), Session->IsConnecting() ? 1 : 0, Session->IsLocalServerRunning() ? 1 : 0, *Controller->GetMenuMessage()));
+				Expect(Session->IsConnecting() && Session->IsLocalServerRunning(), TEXT("플레이 → 로컬 서버를 띄우고 접속"));
+				if (!Session->IsConnecting())
+				{
+					// 들어갈 서버가 없으면 뒤 단계가 끝나지 않는다. 설정을 되돌리고 여기서 멈춘다.
+					Restore();
+					return true;
+				}
 				ServerStartTime = Now;
+				Step = 57;
+				Wait(0.5);
+				return false;
+
+			case 57:
+				FScreenshotRequest::RequestScreenshot(OutputDirectory / TEXT("Play_Starting.png"), true, false);
 				Step = 6;
 				return false;
 

@@ -37,6 +37,11 @@ public:
 	// 메인 메뉴로(서버에서 나간다).
 	void ReturnToMainMenu();
 
+	// 에디터 PIE는 메뉴 모드가 아니라 맵의 경기 모드로 바로 열린다(창이 이미 서버에 붙어 있다). 그래서 PIE를 켠 뒤 처음 한 번은
+	// 경기 위에 시작 화면을 띄운다. 플레이를 눌렀거나 메뉴·다른 서버로 간 뒤에는 다시 띄우지 않는다. 끄기: Valor.PIE.StartScreen 0.
+	bool ShouldShowPieStartScreen() const;
+	void MarkPieStartScreenDone() { bPieStartScreenDone = true; }
+
 	// === 로컬 데디 서버(개발용) ===
 	// 에디터 실행 파일로 돌고 있으면 같은 실행 파일을 -server로, 패키지면 옆의 ValorServer.exe를 띄운다. 띄우고 바로 붙는다
 	// (서버가 뜨는 동안 접속 요청을 계속 다시 보내므로 준비되면 들어간다).
@@ -44,6 +49,8 @@ public:
 	bool StartLocalServer(EValorHostMode Mode, FString& OutError);
 	void StopLocalServer();
 	bool IsLocalServerRunning() const;
+	// 이 PC에 들어갈 서버가 있는가: 메뉴가 띄운 서버, 또는 손으로 띄운 서버(기본 포트를 쓰고 있다).
+	bool HasServerOnThisPC() const;
 
 	// 마지막 실패 메시지(메뉴가 보여 주고 확인을 누르면 지운다).
 	const FString& GetLastError() const { return LastError; }
@@ -79,6 +86,7 @@ private:
 	FString ConnectingAddress;
 
 	FProcHandle LocalServerProcess;
+	bool bPieStartScreenDone = false;
 
 	// 스스로 나간 직후의 끊김 알림은 오류로 보여 주지 않는다.
 	double IgnoreFailuresUntil = 0.0;

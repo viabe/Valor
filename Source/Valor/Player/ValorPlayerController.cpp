@@ -88,6 +88,10 @@ void AValorPlayerController::BeginPlay()
 		RefreshCursorMode();
 		return;
 	}
+	if (const UValorSessionSubsystem* Session = UValorSessionSubsystem::Get(this); Session && Session->ShouldShowPieStartScreen())
+	{
+		OpenPieStartScreen();
+	}
 
 	// 게임: 내 이름을 서버에 알린다(리슨 호스트는 바로 실행된다).
 	ServerSetProfileName(Settings.GetPlayerName());
@@ -118,7 +122,79 @@ bool AValorPlayerController::IsInMainMenu() const
 {
 	// 메뉴는 언제나 혼자(Standalone)라 게임 모드가 이 컴퓨터에 있다.
 	const UWorld* World = GetWorld();
-	return World && World->GetAuthGameMode<AValorMenuGameMode>() != nullptr;
+	return (bPieStartScreen && IsLocalController()) || (World && World->GetAuthGameMode<AValorMenuGameMode>() != nullptr);
+}
+
+void AValorPlayerController::OpenPieStartScreen()
+{
+	UValorUserSettings& Settings = UValorUserSettings::Get();
+	MenuNameText = Settings.GetPlayerName();
+	MenuAddressText = Settings.GetLastJoinAddress();
+	bPieStartScreen = true;
+	RefreshCursorMode();
+	ServerSetAtPieStartScreen(true);
+}
+
+void AValorPlayerController::ClosePieStartScreen()
+{
+	if (UValorSessionSubsystem* Session = UValorSessionSubsystem::Get(this))
+	{
+		Session->MarkPieStartScreenDone();
+	}
+	SetMenuServerPageOpen(false);
+	MenuMessage.Reset();
+	bPieStartScreen = false;
+	RefreshCursorMode();
+	// 서버 화면에서 이름을 바꿨을 수 있다.
+	ServerSetProfileName(UValorUserSettings::Get().GetPlayerName());
+	ServerSetAtPieStartScreen(false);
+}
+
+void AValorPlayerController::ServerSetAtPieStartScreen_Implementation(bool bAtStartScreen)
+{
+	UWorld* World = GetWorld();
+	if (!World || !World->IsPlayInEditor())
+	{
+		return;
+	}
+	bPieStartScreen = bAtStartScreen;
+	if (AValorMatchGameMode* MatchGameMode = World->GetAuthGameMode<AValorMatchGameMode>())
+	{
+		MatchGameMode->UpdateStartScreenHold();
+	}
+}
+
+void AValorPlayerController::UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& OutHiddenComponents)
+{
+	Super::UpdateHiddenComponents(ViewLocation, OutHiddenComponents);
+	const APawn* OwnPawn = GetPawn();
+	if (!bPieStartScreen || !OwnPawn)
+	{
+		return;
+	}
+	// PIE 시작 화면의 배경에 1인칭 팔과 무기가 비치지 않게 내 화면에서만 뺀다(캐릭터 상태는 건드리지 않아 되돌릴 것이 없다).
+	TArray<AActor*> Actors;
+	OwnPawn->GetAttachedActors(Actors, true, true);
+	Actors.Add(GetPawn());
+	for (const AActor* Actor : Actors)
+	{
+		Actor->ForEachComponent<UPrimitiveComponent>(false, [&OutHiddenComponents](const UPrimitiveComponent* Component)
+		{
+			if (Component->IsRegistered())
+			{
+				OutHiddenComponents.Add(Component->GetPrimitiveSceneId());
+			}
+		});
+	}
+}
+
+void AValorPlayerController::BuildInputStack(TArray<UInputComponent*>& InputStack)
+{
+	// PIE 시작 화면 뒤에는 캐릭터가 이미 서 있다. 이동·사격 같은 게임 입력을 통째로 막는다(메뉴 키는 InputKey, 클릭은 위젯이 받는다).
+	if (!bPieStartScreen)
+	{
+		Super::BuildInputStack(InputStack);
+	}
 }
 
 void AValorPlayerController::ServerSetProfileName_Implementation(const FString& DesiredName)
@@ -157,6 +233,39 @@ void AValorPlayerController::CommitMenuName()
 	Settings.SetPlayerName(MenuNameText);
 	Settings.Save();
 	MenuNameText = Settings.GetPlayerName();
+}
+
+void AValorPlayerController::MenuPlay()
+{
+	const UValorSessionSubsystem* Session = UValorSessionSubsystem::Get(this);
+	if (!Session || Session->IsConnecting())
+	{
+		return;
+	}
+	if (bPieStartScreen)
+	{
+		// PIE 창은 이미 경기 서버에 붙어 있다. 서버를 따로 띄우지 않고 화면만 걷는다.
+		ClosePieStartScreen();
+		return;
+	}
+	switch (ValorSession::ChoosePlayTarget(MenuAddressText, Session->HasServerOnThisPC(), Session->CanStartLocalServer()))
+	{
+	case ValorSession::EPlayTarget::ThisPC:
+		MenuJoinAddress(FString::Printf(TEXT("127.0.0.1:%d"), ValorSession::DefaultPort));
+		break;
+	case ValorSession::EPlayTarget::StartLocalServer:
+		MenuStartLocalServer();
+		break;
+	default:
+		MenuJoin();
+		break;
+	}
+}
+
+void AValorPlayerController::SetMenuServerPageOpen(bool bOpen)
+{
+	FocusMenuField(EValorMenuField::None);
+	bMenuServerPageOpen = bOpen;
 }
 
 void AValorPlayerController::MenuStartLocalServer()
@@ -338,9 +447,13 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 			{
 				SetSettingsOpen(false);
 			}
-			else
+			else if (MenuFocus != EValorMenuField::None)
 			{
 				FocusMenuField(EValorMenuField::None);
+			}
+			else
+			{
+				SetMenuServerPageOpen(false);
 			}
 			return true;
 		}
