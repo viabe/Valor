@@ -8,6 +8,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "ImageUtils.h"
+#include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Player/ValorPlayerController.h"
@@ -32,6 +33,7 @@
 //  - 라운드에 들어가면 커서가 꺼지고 W로 움직인다.
 // 저장 위치: Saved/PieStart. 로그는 PIESTART로 시작한다.
 // 실행: UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap" -ExecCmds="Automation RunTests Valor.Tools.PieStart; Quit"
+// 화면 없이(-NullRHI, 단위 테스트를 한꺼번에 돌릴 때) 켜면 위젯 배치가 안 돼 버튼을 못 찾으므로 건너뛴다(성공 + 경고).
 // =====================================================================================================
 
 namespace ValorPieStartScreenTool
@@ -352,6 +354,11 @@ namespace ValorPieStartScreenTool
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorPieStartScreenTool, "Valor.Tools.PieStart", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FValorPieStartScreenTool::RunTest(const FString& Parameters)
 {
+	if (!FApp::CanEverRender())
+	{
+		AddWarning(TEXT("PIESTART 화면 없이(-NullRHI) 켜져 건너뜁니다. 창이 뜨는 에디터로 실행하세요(파일 맨 위 실행 줄)."));
+		return true;
+	}
 	ADD_LATENT_AUTOMATION_COMMAND(ValorPieStartScreenTool::FCommand(this));
 	return true;
 }

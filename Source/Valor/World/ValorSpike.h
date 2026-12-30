@@ -95,7 +95,7 @@ protected:
 
 	// 모델 크기 배율(1 = FBX 그대로, 접힌 지름 약 34cm·높이 26cm). 게임 안에서 맞춰 보려면 콘솔 valor.SpikeModelScale.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.1"))
-	float ModelScale = 1.6f;
+	float ModelScale = 2.5f;
 
 	// 들고 있다 죽었을 때 모델이 떨어지기 시작하는 높이(땅에서).
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.0"))
