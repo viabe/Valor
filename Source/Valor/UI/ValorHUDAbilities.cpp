@@ -6,6 +6,7 @@
 #include "Components/ValorViewEffectsComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -171,29 +172,46 @@ void AValorHUD::DrawHeldAbility(float CenterX, float CenterY, float UIScale)
 void AValorHUD::DrawAbilityMap(const AValorCharacter& Character, const UValorAbilityCastComponent& CastComponent, const UValorAgentAbility& Ability,
 	const UValorAgentDefinition& Agent, float CenterX, float CenterY, float UIScale)
 {
-	if (!AbilityMap)
-	{
-		AbilityMap = NewObject<UValorAbilityMapComponent>(this);
-		AbilityMap->RegisterComponent();
-	}
-	if (!bAbilityMapCaptured)
-	{
-		bAbilityMapCaptured = true;
-		AbilityMap->Refresh(Character.GetActorLocation());
-	}
-
 	const float Size = FMath::Min(Canvas->ClipY * 0.74f, Canvas->ClipX * 0.6f);
 	FValorAbilityMapView& View = AbilityMapView;
-	View.WorldCenter = AbilityMap->GetCenter();
-	View.WorldHalfExtent = AbilityMap->GetHalfExtent();
 	View.ScreenSize = Size;
 	View.ScreenMin = FVector2D(CenterX - (Size * 0.5f), CenterY - (Size * 0.55f));
+
+	// 맵 미니맵 그림이 있으면(발로란트처럼) 그 그림 전체를 펼친다. 그림은 위가 +X, 오른쪽이 +Y라 스킬 지도와 방향이 같다.
+	// 없으면 예전처럼 위에서 한 번 찍는다.
+	const FValorMinimapMapInfo* MapInfo = RefreshMinimapMap();
+	const bool bUseMinimapImage = MapInfo && MinimapTexture && MapInfo->XMultiplier > 0.0 && MapInfo->YMultiplier < 0.0
+		&& FMath::IsNearlyEqual(MapInfo->XMultiplier, -MapInfo->YMultiplier, MapInfo->XMultiplier * 1.0e-3);
+	if (bUseMinimapImage)
+	{
+		View.WorldCenter = MapInfo->MapToWorld(FVector2D(0.5, 0.5));
+		View.WorldHalfExtent = MapInfo->GetMapUnitCentimeters() * 0.5;
+	}
+	else
+	{
+		if (!AbilityMap)
+		{
+			AbilityMap = NewObject<UValorAbilityMapComponent>(this);
+			AbilityMap->RegisterComponent();
+		}
+		if (!bAbilityMapCaptured)
+		{
+			bAbilityMapCaptured = true;
+			AbilityMap->Refresh(Character.GetActorLocation());
+		}
+		View.WorldCenter = AbilityMap->GetCenter();
+		View.WorldHalfExtent = AbilityMap->GetHalfExtent();
+	}
 	bAbilityMapVisible = true;
 
 	const float Border = 3.0f * UIScale;
 	DrawRect2D(Agent.Color, View.ScreenMin.X - Border, View.ScreenMin.Y - Border, Size + (Border * 2.0f), Size + (Border * 2.0f), 0.9f);
 	DrawRect2D(FLinearColor(0.02f, 0.02f, 0.03f), View.ScreenMin.X, View.ScreenMin.Y, Size, Size, 1.0f);
-	if (UTextureRenderTarget2D* Texture = AbilityMap->GetTexture())
+	if (bUseMinimapImage)
+	{
+		DrawTexture(MinimapTexture, View.ScreenMin.X, View.ScreenMin.Y, Size, Size, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(1.0f, 1.0f, 1.0f, 0.9f), BLEND_Translucent);
+	}
+	else if (UTextureRenderTarget2D* Texture = AbilityMap->GetTexture())
 	{
 		DrawTexture(Texture, View.ScreenMin.X, View.ScreenMin.Y, Size, Size, 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor(0.75f, 0.75f, 0.75f), BLEND_Opaque);
 	}

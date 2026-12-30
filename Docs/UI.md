@@ -102,5 +102,5 @@ UnrealEditor-Cmd.exe "<경로>/Valor.uproject" -run=ValorGenerateWidgets -overwr
 
 ## 6. 나중에
 
-- 상점, 점수판, 라운드 결과, 요원 선택, 맵 로딩 화면, 늘 보이는 미니맵
+- 상점, 점수판, 라운드 결과, 요원 선택, 맵 로딩 화면(미니맵은 캔버스로 있다: Minimap.md)
 - 전적·요원·무기고·상점 화면

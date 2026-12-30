@@ -34,7 +34,8 @@ void AValorHUD::DrawSurrenderVote(float UIScale)
 	}
 
 	const float X = 24.0f * UIScale;
-	float Y = Canvas->ClipY * 0.36f;
+	// 미니맵이 있으면 그 아래.
+	float Y = FMath::Max(Canvas->ClipY * 0.36f, MinimapBottom + (16.0f * UIScale));
 	const float BoxWidth = 360.0f * UIScale;
 	const float LineHeight = 24.0f * UIScale;
 	UFont* Font = GEngine->GetSmallFont();

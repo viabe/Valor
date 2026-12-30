@@ -21,7 +21,8 @@ void AValorHUD::DrawRangeStats(float UIScale)
 	const float X = 24.0f * UIScale;
 	const float Width = 250.0f * UIScale;
 	const float LineHeight = 20.0f * UIScale;
-	float Y = Canvas->ClipY * 0.27f;
+	// 미니맵이 있으면 그 아래.
+	float Y = FMath::Max(Canvas->ClipY * 0.27f, MinimapBottom + (16.0f * UIScale));
 	DrawRect2D(FLinearColor::Black, X - (8.0f * UIScale), Y - (6.0f * UIScale), Width, (LineHeight * 4.0f) + (12.0f * UIScale), 0.45f);
 	DrawShadowedText(TEXT("PRACTICE RANGE"), FLinearColor(0.95f, 0.9f, 0.6f, 1.0f), X, Y, SmallFont, UIScale, 0.0f);
 	Y += LineHeight;

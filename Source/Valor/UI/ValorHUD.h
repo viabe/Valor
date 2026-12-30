@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "UI/ValorAbilityMap.h"
+#include "UI/ValorMinimap.h"
+#include "ValorMatchTypes.h"
 #include "ValorHUD.generated.h"
 
 struct FValorShooterStance;
@@ -17,6 +19,8 @@ class UValorAgentAbility;
 class UValorAgentDefinition;
 class UValorHUDWidget;
 class UValorMainMenuWidget;
+class UTexture;
+class UTexture2D;
 
 /**
  * 발로란트식 크로스헤어 HUD(로컬 플레이어 전용).
@@ -45,6 +49,12 @@ public:
 
 	// 지금 화면에 그려진 스킬 지도(열려 있지 않으면 nullptr). 커서 위치를 월드 자리로 바꿀 때 쓴다.
 	const FValorAbilityMapView* GetAbilityMapView() const { return bAbilityMapVisible ? &AbilityMapView : nullptr; }
+
+	// 이번 프레임에 그린 미니맵(그리지 않았으면 nullptr). 도구·테스트 확인용. 왼쪽 패널은 그 아래(GetMinimapBottom)부터 놓는다.
+	const FValorMinimapView* GetMinimapView() const { return bMinimapVisible ? &MinimapView : nullptr; }
+	float GetMinimapBottom() const { return MinimapBottom; }
+	// 이 적이 지금 미니맵에 보이나(시야에 있거나 잠깐 남은 마지막 자리).
+	bool IsEnemyOnMinimap(const AActor* Enemy) const { return MinimapEnemyMarks.Contains(Enemy); }
 
 	// 화면에 올린 위젯(없으면 nullptr). 도구·테스트 확인용.
 	UValorHUDWidget* GetHUDWidget() const { return HUDWidget; }
@@ -222,6 +232,43 @@ private:
 	bool bAbilityMapVisible = false;
 	// 지도를 펼 때마다 한 번만 찍는다.
 	bool bAbilityMapCaptured = false;
+
+	// 미니맵(ValorHUDMinimap.cpp): 왼쪽 위에 맵 그림 + 나·아군·보이는 적·스파이크·연막·핑. 맵 그림이 없는 레벨은 그리지 않는다.
+	void DrawMinimap(float UIScale);
+	// 이 레벨의 미니맵 정보(맵이 바뀌면 다시 찾고 그림을 불러 MinimapTexture에 둔다). 없으면 nullptr. 스킬 지도도 쓴다.
+	const FValorMinimapMapInfo* RefreshMinimapMap();
+	// 다각형 하나(꼭짓점 색·UV)를 그린다. bClip이면 미니맵 사각형으로 자른다. Texture가 없으면 흰 텍스처(색만).
+	void DrawMinimapPolygon(TArray<ValorMinimap::FVertex> Polygon, UTexture* Texture, bool bClip);
+	// 사람 아이콘: 테두리 색 + 얼굴 그림(없으면 이름 첫 글자), Facing이 있으면 보는 방향 화살표.
+	void DrawMinimapIcon(const FVector2D& Center, double Radius, const FLinearColor& RingColor, const UValorAgentDefinition* Agent, const FVector2D* Facing,
+		float Alpha, const TCHAR* OverrideLetter);
+	// 가운데 정렬 글자(외곽선). bClipToMap이면 사각형을 넘는 글자는 그리지 않는다.
+	void DrawMinimapText(const FString& Text, const FVector2D& Center, const FLinearColor& Color, float Scale, bool bClipToMap);
+	// 나와 아군 시야에 있는 적을 0.1초마다 다시 본다.
+	void UpdateMinimapVision(const UWorld& World, EValorTeam LocalTeam, const AValorCharacter* LocalCharacter);
+
+	struct FMinimapEnemyMark
+	{
+		FVector2D Location = FVector2D::ZeroVector;
+		double Yaw = 0.0;
+		double LastSeenTime = 0.0;
+	};
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> MinimapTexture;
+
+	// 불러온 요원 아이콘(가비지 컬렉션에서 지킨다).
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTexture2D>> MinimapIconCache;
+
+	const FValorMinimapMapInfo* MinimapInfo = nullptr;
+	FString MinimapLevelName;
+	FValorMinimapView MinimapView;
+	bool bMinimapVisible = false;
+	float MinimapBottom = 0.0f;
+	// 키는 적 캐릭터(헤더에서는 AValorCharacter가 앞선언뿐이라 AActor로 둔다).
+	TMap<TWeakObjectPtr<const AActor>, FMinimapEnemyMark> MinimapEnemyMarks;
+	double NextMinimapVisionTime = 0.0;
 
 	// 정찰로 드러난 적 위치(벽 너머로 보이는 표시)와 섬광 눈부심(화면 전체 흰색).
 	void DrawRevealedEnemies(float UIScale);

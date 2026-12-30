@@ -195,6 +195,19 @@ namespace ValorSettingsMenu
 				MakeBool(TEXT("ADS"), TEXT("AIM DOWN SIGHTS"), [](UValorUserSettings& S) -> bool& { return S.EditControls().bToggleADS; }, TEXT("TOGGLE"), TEXT("HOLD")),
 				MakeBool(TEXT("SniperZoom"), TEXT("SNIPER SCOPE"), [](UValorUserSettings& S) -> bool& { return S.EditControls().bToggleSniperZoom; }, TEXT("TOGGLE"), TEXT("HOLD")),
 				MakeBool(TEXT("ReScope"), TEXT("AUTO RE-SCOPE"), [](UValorUserSettings& S) -> bool& { return S.EditControls().bAutoReScopeAfterShot; }),
+			},
+			{
+				// 미니맵: 발로란트 GENERAL > MINIMAP과 같은 일곱 항목(Docs/Minimap.md).
+				MakeHeader(TEXT("MINIMAP")),
+				MakeBool(TEXT("MapRotate"), TEXT("ROTATE"), [](UValorUserSettings& S) -> bool& { return S.EditMinimap().bRotate; }, TEXT("ROTATE"), TEXT("FIXED")),
+				MakeBool(TEXT("MapOrientation"), TEXT("FIXED ORIENTATION"), [](UValorUserSettings& S) -> bool& { return S.EditMinimap().bFixedBasedOnSide; }, TEXT("BASED ON SIDE"), TEXT("ALWAYS THE SAME")),
+				MakeBool(TEXT("MapCentered"), TEXT("KEEP PLAYER CENTERED"), [](UValorUserSettings& S) -> bool& { return S.EditMinimap().bKeepPlayerCentered; }),
+				MakeFloat(TEXT("MapSize"), TEXT("MINIMAP SIZE"), ValorMinimapRules::MinSize, ValorMinimapRules::MaxSize, 0.01f, 2,
+					[](UValorUserSettings& S) -> float& { return S.EditMinimap().Size; }),
+				MakeFloat(TEXT("MapZoom"), TEXT("MINIMAP ZOOM"), ValorMinimapRules::MinZoom, ValorMinimapRules::MaxZoom, 0.01f, 2,
+					[](UValorUserSettings& S) -> float& { return S.EditMinimap().Zoom; }),
+				MakeBool(TEXT("MapCones"), TEXT("MINIMAP VISION CONES"), [](UValorUserSettings& S) -> bool& { return S.EditMinimap().bVisionCones; }),
+				MakeBool(TEXT("MapRegions"), TEXT("SHOW MAP REGION NAMES"), [](UValorUserSettings& S) -> bool& { return S.EditMinimap().bShowRegionNames; }, TEXT("ALWAYS"), TEXT("NEVER")),
 			}};
 
 		// 1: 조준선. 기본/안쪽 선/바깥 선 세 열.
@@ -581,6 +594,7 @@ bool AValorHUD::HandleSettingsHitBox(const FString& BoxName)
 		else
 		{
 			Settings.ResetControls();
+			Settings.ResetMinimap();
 		}
 		Settings.Save();
 		return true;

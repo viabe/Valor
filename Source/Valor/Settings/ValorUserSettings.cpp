@@ -20,6 +20,7 @@ void UValorUserSettings::PostInitProperties()
 	ValorSettingsRules::Sanitize(SniperCrosshair);
 	ValorGraphicsRules::Sanitize(Graphics);
 	ValorAudioRules::Sanitize(Audio);
+	ValorMinimapRules::Sanitize(Minimap);
 	AppliedGraphics = Graphics;
 }
 
@@ -30,6 +31,7 @@ void UValorUserSettings::Save()
 	ValorSettingsRules::Sanitize(AdsCrosshair);
 	ValorSettingsRules::Sanitize(SniperCrosshair);
 	ValorGraphicsRules::Sanitize(Graphics);
+	ValorMinimapRules::Sanitize(Minimap);
 
 	// 소리(9-1): 싸므로 저장할 때마다 적용한다.
 	ValorAudioRules::Sanitize(Audio);

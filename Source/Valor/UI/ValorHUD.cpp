@@ -186,6 +186,9 @@ void AValorHUD::DrawHUD()
 		DrawScore(CenterX, TextUIScale);
 	}
 
+	// 미니맵은 왼쪽 패널(사격장 기록·항복 투표)보다 먼저 그린다: 그 패널들이 미니맵 아래에 놓인다.
+	DrawMinimap(UIScale);
+
 	if (UsesRounds())
 	{
 		DrawRevealedEnemies(TextUIScale);

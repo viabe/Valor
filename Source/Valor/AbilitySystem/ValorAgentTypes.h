@@ -5,6 +5,7 @@
 #include "ValorAgentTypes.generated.h"
 
 class USkeletalMesh;
+class UTexture2D;
 class UValorAgentAbility;
 
 // 요원 스킬 칸. 키: C / Q / E / X(장르 공통 배치). 순서가 PlayerState 충전 배열의 번호다.
@@ -96,6 +97,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
 	FLinearColor Color = FLinearColor(0.35f, 0.95f, 0.8f, 1.0f);
+
+	// 미니맵 아이콘(정사각형 얼굴 그림, 동그랗게 잘라 그린다). 비어 있으면 이름 첫 글자를 쓴다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
+	TSoftObjectPtr<UTexture2D> MinimapIcon;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Valor|Agent")
 	FValorAgentBodyConfig Body;
