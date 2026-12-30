@@ -161,8 +161,13 @@ namespace ValorMatchNetTool
 					Test->AddInfo(FString::Printf(TEXT("MATCHNET Server planted: site=%s planterCredits=%d (before %d)"), *Spike->GetPlantedSiteName().ToString(),
 						PlanterState ? PlanterState->GetCredits() : -1, CreditsBeforePlant));
 					Expect(PlanterState && PlanterState->GetCredits() == CreditsBeforePlant + 300, TEXT("설치 보너스 300"));
+					// 스파이크는 설치자 바로 앞에 놓이므로, 설치자와 겹치지 않게 스파이크 건너편(설치자 반대쪽)에 둔다.
 					AValorCharacter* Defender = Planter == A ? B : A;
-					Defender->TeleportTo(Spike->GetActorLocation() + FVector(80.0f, 0.0f, 100.0f), FRotator::ZeroRotator);
+					FVector AwayFromPlanter = (Spike->GetActorLocation() - Planter->GetActorLocation()).GetSafeNormal2D();
+					AwayFromPlanter = AwayFromPlanter.IsNearlyZero() ? FVector::ForwardVector : AwayFromPlanter;
+					const bool bTeleported = Defender->TeleportTo(Spike->GetActorLocation() + AwayFromPlanter * 80.0f + FVector(0.0f, 0.0f, 100.0f), (-AwayFromPlanter).Rotation());
+					Test->AddInfo(FString::Printf(TEXT("MATCHNET Server defender placed: teleported=%d dist=%.0fcm planterToSpike=%.0fcm"), bTeleported ? 1 : 0,
+						FVector::Dist2D(Defender->GetActorLocation(), Spike->GetActorLocation()), FVector::Dist2D(Planter->GetActorLocation(), Spike->GetActorLocation())));
 				}
 			}
 

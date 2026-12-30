@@ -163,6 +163,11 @@ namespace ValorSpikeFlowTool
 					Expect(!Character->GetCharacterMovement()->IsFalling(), TEXT("설치 중 점프 안 됨"));
 					Expect(Turned > 20.0f, TEXT("설치 중 고개는 돌아감"));
 					Expect(SpikeMoved >= 0.0f && SpikeMoved < 0.5f && SpikeTurned < 0.5f, TEXT("고개를 돌려도 스파이크는 그 자리"));
+					// 발로란트처럼 앉아서, 몸 바로 앞(겹치지 않게)에 놓는다. 2.5배면 중심에서 약 90cm.
+					const float SpikeAhead = Spike ? FVector::Dist2D(Spike->GetActorLocation(), LocationAtPress) : -1.0f;
+					Test->AddInfo(FString::Printf(TEXT("SPIKE posture: crouched=%d spikeAhead=%.0fcm"), Character->bIsCrouched ? 1 : 0, SpikeAhead));
+					Expect(Character->bIsCrouched, TEXT("설치 중 앉음"));
+					Expect(SpikeAhead > 70.0f && SpikeAhead < 120.0f, TEXT("스파이크가 몸 바로 앞"));
 				}
 				Test->AddInfo(FString::Printf(TEXT("SPIKE model planting: visible=%d deploy=%.2f"), Spike && Spike->IsModelVisible() ? 1 : 0, Spike ? Spike->GetDisplayedDeployFraction() : -1.0f));
 				Expect(Spike && Spike->IsModelVisible(), TEXT("설치 중 모델이 보임"));
@@ -197,6 +202,7 @@ namespace ValorSpikeFlowTool
 
 			case EStep::PlantedShot:
 				Expect(Character->GetCharacterMovement()->GetMaxSpeed() > 0.0f, TEXT("설치 뒤 다시 움직임"));
+				Expect(!Character->bIsCrouched, TEXT("설치 뒤 일어섬(앉기 키를 안 눌렀으면)"));
 				Test->AddInfo(FString::Printf(TEXT("SPIKE model planted: state=%d visible=%d deploy=%.3f"), Spike ? static_cast<int32>(Spike->GetState()) : -1,
 					Spike && Spike->IsModelVisible() ? 1 : 0, Spike ? Spike->GetDisplayedDeployFraction() : -1.0f));
 				Expect(Spike && Spike->IsModelVisible() && Spike->GetDisplayedDeployFraction() == 1.0f, TEXT("설치 뒤 다 펼친 모델"));

@@ -274,6 +274,26 @@ void UValorCharacterMovementComponent::CalcVelocity(float DeltaTime, float Frict
 	Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
 }
 
+bool UValorCharacterMovementComponent::IsPlantingSpike() const
+{
+	if (!IsLockedBySpike())
+	{
+		return false;
+	}
+	const AValorSpike* Spike = AValorSpike::FindSpike(GetWorld());
+	return Spike && Spike->GetState() == EValorSpikeState::Carried;
+}
+
+void UValorCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
+{
+	// 설치 중에는 앉는다(발로란트). 앉기 키 의도(bWantsToCrouch)는 바꾸지 않고 이번 자세 판단에만 더한다:
+	// 설치가 끝나거나 끊기면 앉기 키를 누르고 있는지대로 돌아간다. 4 키 플래그 + 복제 상태로 서버와 소유 클라가 같이 판단해 예측이 맞는다.
+	const bool bKeyWantsToCrouch = bWantsToCrouch;
+	bWantsToCrouch = bKeyWantsToCrouch || IsPlantingSpike();
+	Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
+	bWantsToCrouch = bKeyWantsToCrouch;
+}
+
 bool UValorCharacterMovementComponent::CanAttemptJump() const
 {
 	// 설치·해체 중에는 점프로 빠져나가지 못한다(발로란트). 그만두려면 4 키를 뗀다.

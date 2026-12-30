@@ -89,9 +89,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="10.0"))
 	float PickupRadiusCm = 100.0f;
 
-	// 설치할 때 모델을 놓는 거리(소지자 발에서 앞쪽). 벽에 막히면 벽 앞.
+	// 설치할 때 캐릭터 몸(캡슐) 앞면과 모델 가장자리 사이 틈. 놓는 거리 = 캡슐 반지름 + 모델 반지름 × 크기 + 이 틈.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.0"))
-	float PlantForwardCm = 55.0f;
+	float PlantGapCm = 5.0f;
+
+	// 모델 반지름(크기 1일 때, 접힌 모양 기준 약 17cm). 놓는 거리와 벽 앞 여유에 쓴다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="1.0"))
+	float ModelRadiusCm = 17.0f;
 
 	// 모델 크기 배율(1 = FBX 그대로, 접힌 지름 약 34cm·높이 26cm). 게임 안에서 맞춰 보려면 콘솔 valor.SpikeModelScale.
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Spike", meta=(ClampMin="0.1"))
@@ -114,7 +118,8 @@ private:
 	void PlantAt(AValorCharacter& Planter);
 	void RefreshVisibility();
 	FVector FindGroundBelow(const FVector& Location) const;
-	// 설치 자리: 소지자 발 앞 PlantForwardCm(벽 앞에서 멈춤)의 땅, 소지자가 보는 방향. 설치를 시작할 때 한 번 정해 고정한다.
+	// 설치 자리: 소지자 바로 앞(몸과 겹치지 않게, 벽이면 벽 앞)의 땅, 소지자가 보는 방향. 설치를 시작할 때 한 번 정해 고정한다.
+	// 크기는 콘솔 덮어쓰기가 아니라 ModelScale로 계산한다(서버와 클라가 같은 자리).
 	FTransform ComputePlantTransform(const AValorCharacter& Planter) const;
 	void SetDeployFraction(float Fraction);
 

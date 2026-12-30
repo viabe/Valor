@@ -255,8 +255,11 @@ FTransform AValorSpike::ComputePlantTransform(const AValorCharacter& Planter) co
 	const FVector Forward = Facing.Vector();
 	const FVector Start = Planter.GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight - 25.0f);
 
-	// 앞이 벽이면 벽 30cm 앞에 놓는다(모델이 벽에 묻히지 않게).
-	float Distance = PlantForwardCm;
+	// 발로란트처럼 바로 앞: 몸(캡슐) 앞면에서 PlantGapCm 띄운 곳에 모델 가장자리가 오게 한다.
+	// 앞이 벽이면 모델이 벽에 묻히지 않게 벽 앞으로 당긴다(그래도 모자라면 몸 쪽으로 겹친다).
+	const float CapsuleRadius = Planter.GetCapsuleComponent() ? Planter.GetCapsuleComponent()->GetScaledCapsuleRadius() : 42.0f;
+	const float ModelRadius = ModelRadiusCm * ModelScale;
+	float Distance = CapsuleRadius + ModelRadius + PlantGapCm;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(ValorSpikePlantSpot), false, this);
 	for (TActorIterator<AValorCharacter> It(GetWorld()); It; ++It)
@@ -265,7 +268,7 @@ FTransform AValorSpike::ComputePlantTransform(const AValorCharacter& Planter) co
 	}
 	if (Distance > 0.0f && GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Forward * Distance, ECC_WorldStatic, Params))
 	{
-		Distance = FMath::Max(0.0f, Hit.Distance - 30.0f);
+		Distance = FMath::Max(0.0f, Hit.Distance - ModelRadius - 5.0f);
 	}
 	return FTransform(Facing, FindGroundBelow(Start + Forward * Distance));
 }

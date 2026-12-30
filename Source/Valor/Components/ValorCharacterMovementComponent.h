@@ -117,6 +117,7 @@ public:
 	virtual float GetMaxSpeed() const override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual bool CanAttemptJump() const override;
+	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 	virtual void MoveAutonomous(float ClientTimeStamp, float DeltaTime, uint8 CompressedFlags, const FVector& NewAccel) override;
@@ -131,6 +132,8 @@ public:
 	bool WantsToUseSpike() const { return bWantsToUseSpike; }
 	// 지금 스파이크 설치·해체로 묶였나(4 키 + 쓸 수 있음). 묶이면 수평 속도가 바로 0(미끄러지지 않음)이고 점프도 못 한다.
 	bool IsLockedBySpike() const;
+	// 그중 설치 중인가(해체가 아니라). 설치 중에는 앉는다(발로란트).
+	bool IsPlantingSpike() const;
 
 	// 이번 이동에 쓰는 속도 배율(장비 × 피격 감속, 양자화된 값).
 	uint8 GetEquipSpeedQuantized() const { return EquipSpeedQuantized; }
