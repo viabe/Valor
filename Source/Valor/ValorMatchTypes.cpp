@@ -286,6 +286,37 @@ namespace ValorSpikeRules
 		return bPlanting ? Progress + DeltaSeconds : 0.0f;
 	}
 
+	float GetDeployFraction(float PlantProgress, float PlantSeconds)
+	{
+		return PlantSeconds > 0.0f ? FMath::Clamp(PlantProgress / PlantSeconds, 0.0f, 1.0f) : 1.0f;
+	}
+
+	float SmoothPlantDisplay(float DisplayProgress, float ReplicatedProgress, float DeltaSeconds, float MaxLeadSeconds)
+	{
+		if (ReplicatedProgress <= 0.0f)
+		{
+			return 0.0f;
+		}
+		return FMath::Clamp(DisplayProgress + DeltaSeconds, ReplicatedProgress, ReplicatedProgress + MaxLeadSeconds);
+	}
+
+	float AdvanceDropFall(float HeightCm, float& InOutVelocity, float DeltaSeconds, float GravityCm)
+	{
+		if (HeightCm <= 0.0f)
+		{
+			InOutVelocity = 0.0f;
+			return 0.0f;
+		}
+		InOutVelocity += GravityCm * DeltaSeconds;
+		const float NewHeight = HeightCm - InOutVelocity * DeltaSeconds;
+		if (NewHeight <= 0.0f)
+		{
+			InOutVelocity = 0.0f;
+			return 0.0f;
+		}
+		return NewHeight;
+	}
+
 	float AdvanceDefuse(float Progress, float& InOutCheckpoint, float DeltaSeconds, bool bDefusing, float DefuseSeconds)
 	{
 		if (!bDefusing)

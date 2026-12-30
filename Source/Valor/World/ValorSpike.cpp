@@ -1,9 +1,10 @@
 #include "World/ValorSpike.h"
 
+#include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/ValorCharacterMovementComponent.h"
-#include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
@@ -22,17 +23,39 @@ AValorSpike::AValorSpike()
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	// 임시 모양: 엔진 기본 원기둥(지름 30cm, 높이 35cm). 모델이 생기면 BP에서 바꾼다.
-	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	// 모델(지름 약 34cm, 높이 26cm, 바닥이 원점). 펼침 애니메이션 위치는 TickVisual이 정한다.
+	Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, 17.5f));
-	Mesh->SetRelativeScale3D(FVector(0.3f, 0.3f, 0.35f));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CylinderMesh.Succeeded())
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetVisibility(false);
+	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> BeaconMesh(TEXT("/Game/Asset/ValorSpike/SK_ValorBeacon.SK_ValorBeacon"));
+	if (BeaconMesh.Succeeded())
 	{
-		Mesh->SetStaticMesh(CylinderMesh.Object);
+		Mesh->SetSkeletalMesh(BeaconMesh.Object);
 	}
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> BeaconDeploy(TEXT("/Game/Asset/ValorSpike/SK_ValorBeacon_Anim.SK_ValorBeacon_Anim"));
+	if (BeaconDeploy.Succeeded())
+	{
+		DeployAnimation = BeaconDeploy.Object;
+	}
+}
+
+void AValorSpike::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!IsNetMode(NM_DedicatedServer) && DeployAnimation)
+	{
+		// 재생하지 않고 설치 진행에 맞춰 위치만 정한다(SetDeployFraction).
+		Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		Mesh->SetAnimation(DeployAnimation);
+		Mesh->SetPlayRate(0.0f);
+		Mesh->Stop();
+	}
+	VisualState = State;
+	RefreshVisibility();
 }
 
 void AValorSpike::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -46,6 +69,7 @@ void AValorSpike::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(AValorSpike, DefuseProgress);
 	DOREPLIFETIME(AValorSpike, DefuseCheckpoint);
 	DOREPLIFETIME(AValorSpike, PlantedSiteName);
+	DOREPLIFETIME(AValorSpike, DroppedPlantProgress);
 }
 
 AValorSpike* AValorSpike::FindSpike(const UWorld* World)
@@ -115,6 +139,10 @@ void AValorSpike::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		TickServer(DeltaSeconds);
+	}
+	if (!IsNetMode(NM_DedicatedServer))
+	{
+		TickVisual(DeltaSeconds);
 	}
 }
 
@@ -199,6 +227,28 @@ void AValorSpike::TickServer(float DeltaSeconds)
 	}
 }
 
+FTransform AValorSpike::ComputePlantTransform(const AValorCharacter& Planter) const
+{
+	const float HalfHeight = Planter.GetCapsuleComponent() ? Planter.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.0f;
+	const FRotator Facing(0.0f, Planter.GetActorRotation().Yaw, 0.0f);
+	const FVector Forward = Facing.Vector();
+	const FVector Start = Planter.GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight - 25.0f);
+
+	// 앞이 벽이면 벽 15cm 앞에 놓는다(모델이 벽에 묻히지 않게).
+	float Distance = PlantForwardCm;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ValorSpikePlantSpot), false, this);
+	for (TActorIterator<AValorCharacter> It(GetWorld()); It; ++It)
+	{
+		Params.AddIgnoredActor(*It);
+	}
+	if (Distance > 0.0f && GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Forward * Distance, ECC_WorldStatic, Params))
+	{
+		Distance = FMath::Max(0.0f, Hit.Distance - 15.0f);
+	}
+	return FTransform(Facing, FindGroundBelow(Start + Forward * Distance));
+}
+
 FVector AValorSpike::FindGroundBelow(const FVector& Location) const
 {
 	FHitResult Hit;
@@ -227,7 +277,9 @@ void AValorSpike::PlantAt(AValorCharacter& Planter)
 	DefuseProgress = 0.0f;
 	DefuseCheckpoint = 0.0f;
 	PlantedSiteName = Site ? Site->GetSiteName() : NAME_None;
-	SetActorLocation(FindGroundBelow(Feet));
+	// 설치하는 동안 모델이 펼쳐지던 자리(발 앞) 그대로.
+	const FTransform Spot = ComputePlantTransform(Planter);
+	SetActorLocationAndRotation(Spot.GetLocation(), Spot.GetRotation());
 	RefreshVisibility();
 
 	if (AValorMatchGameMode* MatchGameMode = GetWorld()->GetAuthGameMode<AValorMatchGameMode>())
@@ -246,6 +298,7 @@ void AValorSpike::GiveTo(AValorCharacter* NewCarrier)
 	State = EValorSpikeState::Carried;
 	Carrier = NewCarrier;
 	PlantProgress = 0.0f;
+	DroppedPlantProgress = 0.0f;
 	SetActorLocation(NewCarrier->GetActorLocation());
 	RefreshVisibility();
 }
@@ -257,10 +310,22 @@ void AValorSpike::DropAt(const FVector& Location)
 		return;
 	}
 
+	// 설치 중이었으면(발로란트처럼) 펼치던 모양 그대로 그 자리(발 앞)에 멈춘다. 아니면 쓰러진 자리 땅.
+	if (Carrier && PlantProgress > 0.0f)
+	{
+		const FTransform Spot = ComputePlantTransform(*Carrier);
+		DroppedPlantProgress = FMath::Min(PlantProgress, PlantSeconds);
+		SetActorLocationAndRotation(Spot.GetLocation(), Spot.GetRotation());
+	}
+	else
+	{
+		DroppedPlantProgress = 0.0f;
+		SetActorLocation(FindGroundBelow(Location));
+	}
+
 	State = EValorSpikeState::Dropped;
 	Carrier = nullptr;
 	PlantProgress = 0.0f;
-	SetActorLocation(FindGroundBelow(Location));
 	RefreshVisibility();
 }
 
@@ -294,8 +359,86 @@ void AValorSpike::OnRep_State()
 	RefreshVisibility();
 }
 
+bool AValorSpike::IsModelVisible() const
+{
+	return Mesh && Mesh->IsVisible();
+}
+
 void AValorSpike::RefreshVisibility()
 {
-	// 소지 중·폭발 뒤에는 숨긴다(땅에 떨어졌거나 설치됐을 때만 보인다).
-	Mesh->SetVisibility(State == EValorSpikeState::Dropped || State == EValorSpikeState::Planted || State == EValorSpikeState::Defused);
+	if (IsNetMode(NM_DedicatedServer))
+	{
+		Mesh->SetVisibility(false);
+		return;
+	}
+
+	// 막 떨어졌으면: 설치 중에 멈춘 모양은 그 자리에 그대로, 들고 있던 것은 허리 높이에서 땅으로 떨어진다.
+	if (State == EValorSpikeState::Dropped && VisualState != EValorSpikeState::Dropped)
+	{
+		DropFallHeight = DroppedPlantProgress > 0.0f ? 0.0f : DropFallHeightCm;
+		DropFallVelocity = 0.0f;
+	}
+	VisualState = State;
+	TickVisual(0.0f);
+}
+
+void AValorSpike::TickVisual(float DeltaSeconds)
+{
+	// 소지 중(설치 안 함)·폭발 뒤에는 숨긴다.
+	bool bVisible = false;
+	float Fraction = 0.0f;
+	FTransform MeshTransform = GetActorTransform();
+
+	switch (State)
+	{
+	case EValorSpikeState::Carried:
+		DisplayPlantProgress = ValorSpikeRules::SmoothPlantDisplay(DisplayPlantProgress, PlantProgress, DeltaSeconds);
+		bVisible = Carrier && DisplayPlantProgress > 0.0f;
+		if (bVisible)
+		{
+			MeshTransform = ComputePlantTransform(*Carrier);
+			Fraction = ValorSpikeRules::GetDeployFraction(DisplayPlantProgress, PlantSeconds);
+		}
+		break;
+
+	case EValorSpikeState::Dropped:
+		DisplayPlantProgress = 0.0f;
+		DropFallHeight = ValorSpikeRules::AdvanceDropFall(DropFallHeight, DropFallVelocity, DeltaSeconds);
+		MeshTransform.AddToTranslation(FVector(0.0f, 0.0f, DropFallHeight));
+		Fraction = ValorSpikeRules::GetDeployFraction(DroppedPlantProgress, PlantSeconds);
+		bVisible = true;
+		break;
+
+	case EValorSpikeState::Planted:
+	case EValorSpikeState::Defused:
+		DisplayPlantProgress = 0.0f;
+		Fraction = 1.0f;
+		bVisible = true;
+		break;
+
+	default:
+		DisplayPlantProgress = 0.0f;
+		break;
+	}
+
+	if (Mesh->IsVisible() != bVisible)
+	{
+		Mesh->SetVisibility(bVisible);
+	}
+	if (bVisible)
+	{
+		Mesh->SetWorldTransform(MeshTransform);
+		SetDeployFraction(Fraction);
+	}
+}
+
+void AValorSpike::SetDeployFraction(float Fraction)
+{
+	if (!DeployAnimation || FMath::IsNearlyEqual(Fraction, DisplayedDeployFraction, 0.0005f))
+	{
+		return;
+	}
+
+	DisplayedDeployFraction = Fraction;
+	Mesh->SetPosition(Fraction * DeployAnimation->GetPlayLength(), false);
 }

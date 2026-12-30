@@ -23,6 +23,8 @@
 // 1라운드 공격(혼자 = TeamA)으로 스파이크를 받고, 지점 A로 순간이동해 실제 4 키를 누르고 있어 설치한다.
 // 설치 중 이동 고정, 설치 보너스 300, 설치 단계 전환, 폭발(공격 승)과 폭발 반경 안의 사망을 확인하고 화면을 PNG로 저장한다.
 // 맵에 지점이 없으면 경기 모드가 만든 임시 지점 A·B를 쓴다. 저장 위치: Saved/SpikeFlow. 로그는 SPIKE로 시작한다.
+// 모델: 설치 중 발 앞에 보이고 진행만큼 펼쳐짐, 설치 뒤 다 펼침.
+// Valor.Tools.SpikeDropFlow: 같은 흐름에서 설치 1.5초째에 죽어, 스파이크가 그 모양(펼침 비율)으로 멈춘 채 떨어지는지 본다(DiedMidPlant.png).
 // 실행:
 //   UnrealEditor.exe Valor.uproject "/Game/Maps/ThridPersonExampleMap?game=Match?PreMatchTime=15?SelectTime=1?BuyTime=3?RoundTime=60?SpikeTime=5?RoundEndTime=3"
 //     -game -windowed -ResX=1280 -ResY=720 -ExecCmds="Automation RunTests Valor.Tools.SpikeFlow; Quit"
@@ -45,8 +47,9 @@ namespace ValorSpikeFlowTool
 	class FValorSpikeFlowCommand : public IAutomationLatentCommand
 	{
 	public:
-		explicit FValorSpikeFlowCommand(FAutomationTestBase* InTest)
+		FValorSpikeFlowCommand(FAutomationTestBase* InTest, bool bInDieMidPlant)
 			: Test(InTest)
+			, bDieMidPlant(bInDieMidPlant)
 		{
 			OutputDirectory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("SpikeFlow"));
 			IFileManager::Get().MakeDirectory(*OutputDirectory, true);
@@ -75,6 +78,10 @@ namespace ValorSpikeFlowTool
 			AValorPlayerState* PlayerState = Controller ? Controller->GetPlayerState<AValorPlayerState>() : nullptr;
 			AValorCharacter* Character = Controller ? Cast<AValorCharacter>(Controller->GetPawn()) : nullptr;
 			AValorSpike* Spike = AValorSpike::FindSpike(World);
+			if (Step == EStep::CheckDropped || Step == EStep::CheckFrozen)
+			{
+				return UpdateDropped(Spike);
+			}
 			if (!GameState || !PlayerState || !Character)
 			{
 				return false;
@@ -137,7 +144,19 @@ namespace ValorSpikeFlowTool
 					Character->GetCharacterMovement()->GetMaxSpeed(), Cast<UValorCharacterMovementComponent>(Character->GetCharacterMovement())->WantsToUseSpike() ? 1 : 0));
 				Expect(Spike && Spike->GetPlantProgress() > 0.5f, TEXT("4 키를 누르고 있으면 설치 진행"));
 				Expect(Character->GetCharacterMovement()->GetMaxSpeed() == 0.0f, TEXT("설치 중 이동 고정"));
+				Test->AddInfo(FString::Printf(TEXT("SPIKE model planting: visible=%d deploy=%.2f"), Spike && Spike->IsModelVisible() ? 1 : 0, Spike ? Spike->GetDisplayedDeployFraction() : -1.0f));
+				Expect(Spike && Spike->IsModelVisible(), TEXT("설치 중 모델이 보임"));
+				Expect(Spike && Spike->GetDisplayedDeployFraction() > 0.1f && Spike->GetDisplayedDeployFraction() < 0.7f, TEXT("설치 진행만큼 펼쳐짐"));
 				Capture(TEXT("Planting"));
+				if (bDieMidPlant)
+				{
+					ProgressAtDeath = Spike ? Spike->GetPlantProgress() : 0.0f;
+					Controller->InputKey(FInputKeyParams(EKeys::Four, IE_Released, 0.0, false));
+					Character->KillByEnvironment(nullptr);
+					Step = EStep::CheckDropped;
+					Wait(0.3);
+					return false;
+				}
 				Step = EStep::WaitPlanted;
 				return false;
 
@@ -158,6 +177,7 @@ namespace ValorSpikeFlowTool
 
 			case EStep::PlantedShot:
 				Expect(Character->GetCharacterMovement()->GetMaxSpeed() > 0.0f, TEXT("설치 뒤 다시 움직임"));
+				Expect(Spike && Spike->IsModelVisible() && Spike->GetDisplayedDeployFraction() == 1.0f, TEXT("설치 뒤 다 펼친 모델"));
 				Capture(TEXT("Planted"));
 				Step = EStep::WaitDetonation;
 				return false;
@@ -191,8 +211,39 @@ namespace ValorSpikeFlowTool
 			WaitPlanted,
 			PlantedShot,
 			WaitDetonation,
+			CheckDropped,
+			CheckFrozen,
 			Done
 		};
+
+		// 설치 중에 죽은 뒤(캐릭터가 없을 수 있다): 떨어짐 + 죽을 때 진행으로 멈춘 모양.
+		bool UpdateDropped(AValorSpike* Spike)
+		{
+			if (!Spike)
+			{
+				Test->AddError(TEXT("SPIKE 스파이크가 사라졌습니다."));
+				return true;
+			}
+
+			const float ExpectedFraction = ProgressAtDeath / Spike->GetPlantSeconds();
+			Test->AddInfo(FString::Printf(TEXT("SPIKE dropped(%s): state=%d frozen=%.2f (death %.2f) visible=%d deploy=%.2f (expected %.2f) z=%.1f"),
+				Step == EStep::CheckDropped ? TEXT("now") : TEXT("1s later"), static_cast<int32>(Spike->GetState()), Spike->GetDroppedPlantProgress(), ProgressAtDeath,
+				Spike->IsModelVisible() ? 1 : 0, Spike->GetDisplayedDeployFraction(), ExpectedFraction, Spike->GetActorLocation().Z));
+			Expect(Spike->GetState() == EValorSpikeState::Dropped, TEXT("설치 중에 죽으면 스파이크가 떨어짐"));
+			Expect(FMath::Abs(Spike->GetDroppedPlantProgress() - ProgressAtDeath) < 0.1f, TEXT("죽을 때 설치 진행을 기억"));
+			Expect(Spike->IsModelVisible(), TEXT("떨어진 모델이 보임"));
+			Expect(FMath::Abs(Spike->GetDisplayedDeployFraction() - ExpectedFraction) < 0.05f, TEXT("펼치다 만 모양으로 멈춤"));
+
+			if (Step == EStep::CheckDropped)
+			{
+				Capture(TEXT("DiedMidPlant"));
+				Step = EStep::CheckFrozen;
+				Wait(1.0);
+				return false;
+			}
+			Test->AddInfo(FString::Printf(TEXT("SPIKE 캡처 저장 위치: %s"), *OutputDirectory));
+			return true;
+		}
 
 		void Expect(bool bCondition, const TCHAR* What)
 		{
@@ -218,13 +269,22 @@ namespace ValorSpikeFlowTool
 		double StartTime = -1.0;
 		double WaitUntil = 0.0;
 		int32 CreditsBeforePlant = 0;
+		bool bDieMidPlant = false;
+		float ProgressAtDeath = 0.0f;
 	};
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorSpikeFlowTool, "Valor.Tools.SpikeFlow", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FValorSpikeFlowTool::RunTest(const FString& Parameters)
 {
-	ADD_LATENT_AUTOMATION_COMMAND(ValorSpikeFlowTool::FValorSpikeFlowCommand(this));
+	ADD_LATENT_AUTOMATION_COMMAND(ValorSpikeFlowTool::FValorSpikeFlowCommand(this, false));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FValorSpikeDropFlowTool, "Valor.Tools.SpikeDropFlow", EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FValorSpikeDropFlowTool::RunTest(const FString& Parameters)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(ValorSpikeFlowTool::FValorSpikeFlowCommand(this, true));
 	return true;
 }
 

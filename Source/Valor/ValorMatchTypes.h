@@ -291,4 +291,14 @@ namespace ValorSpikeRules
 
 	// 해체: 누르고 있으면 쌓이고, 끊기면 저장 지점(절반을 넘겼으면 절반)으로 돌아간다. InOutCheckpoint를 갱신한다.
 	VALOR_API float AdvanceDefuse(float Progress, float& InOutCheckpoint, float DeltaSeconds, bool bDefusing, float DefuseSeconds);
+
+	// 스파이크 모델 펼침 애니메이션 비율(0 = 접힘, 1 = 다 펼침). 설치 진행을 그대로 따른다(애니메이션 길이 = 설치 시간 4초).
+	VALOR_API float GetDeployFraction(float PlantProgress, float PlantSeconds);
+
+	// 클라 화면용 설치 진행: 복제 값(초당 몇 번)을 그대로 쓰면 애니메이션이 끊겨 보이므로 로컬 시간으로 앞서 나간다.
+	// 복제 값보다 뒤처지면 따라잡고, 최대 MaxLeadSeconds까지만 앞선다. 복제 값이 0(끊김·떨어짐)이면 0.
+	VALOR_API float SmoothPlantDisplay(float DisplayProgress, float ReplicatedProgress, float DeltaSeconds, float MaxLeadSeconds = 0.25f);
+
+	// 떨어진 스파이크가 땅으로 떨어지는 높이(cm). 중력으로 내려와 0에서 멈춘다. InOutVelocity(cm/s, 아래가 +)를 갱신한다.
+	VALOR_API float AdvanceDropFall(float HeightCm, float& InOutVelocity, float DeltaSeconds, float GravityCm = 980.0f);
 }

@@ -107,6 +107,28 @@ bool FValorSpikeRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("설치 진행"), ValorSpikeRules::AdvancePlant(1.0f, 0.5f, true), 1.5f);
 	TestEqual(TEXT("설치 끊김"), ValorSpikeRules::AdvancePlant(3.9f, 0.1f, false), 0.0f);
 
+	// 모델 펼침: 설치 진행 비율 그대로(0~1로 자름).
+	TestEqual(TEXT("펼침 시작"), ValorSpikeRules::GetDeployFraction(0.0f, 4.0f), 0.0f);
+	TestEqual(TEXT("펼침 절반"), ValorSpikeRules::GetDeployFraction(2.0f, 4.0f), 0.5f);
+	TestEqual(TEXT("펼침 끝(넘어도 1)"), ValorSpikeRules::GetDeployFraction(4.3f, 4.0f), 1.0f);
+
+	// 클라 화면 진행: 로컬 시간으로 앞서되 복제 값 + 0.25초까지, 뒤처지면 따라잡고, 복제 값 0이면 0.
+	TestEqual(TEXT("화면 진행: 로컬로 앞섬"), ValorSpikeRules::SmoothPlantDisplay(1.0f, 1.0f, 0.1f), 1.1f);
+	TestEqual(TEXT("화면 진행: 앞서는 한도"), ValorSpikeRules::SmoothPlantDisplay(1.2f, 1.0f, 0.1f), 1.25f);
+	TestEqual(TEXT("화면 진행: 뒤처지면 따라잡음"), ValorSpikeRules::SmoothPlantDisplay(0.5f, 2.0f, 0.01f), 2.0f);
+	TestEqual(TEXT("화면 진행: 끊기면 0"), ValorSpikeRules::SmoothPlantDisplay(3.0f, 0.0f, 0.1f), 0.0f);
+
+	// 떨어질 때: 중력으로 내려와 땅(0)에서 멈춘다.
+	float FallVelocity = 0.0f;
+	float Height = ValorSpikeRules::AdvanceDropFall(70.0f, FallVelocity, 0.1f);
+	TestTrue(TEXT("떨어지는 중"), Height < 70.0f && Height > 0.0f && FallVelocity > 0.0f);
+	for (int32 Step = 0; Step < 20; ++Step)
+	{
+		Height = ValorSpikeRules::AdvanceDropFall(Height, FallVelocity, 0.05f);
+	}
+	TestEqual(TEXT("땅에서 멈춤"), Height, 0.0f);
+	TestEqual(TEXT("멈추면 속도 0"), FallVelocity, 0.0f);
+
 	// 해체(7초): 절반(3.5초)을 넘기면 저장되고, 끊기면 저장 지점으로 돌아간다.
 	float Checkpoint = 0.0f;
 	float Progress = ValorSpikeRules::AdvanceDefuse(0.0f, Checkpoint, 3.0f, true, 7.0f);
