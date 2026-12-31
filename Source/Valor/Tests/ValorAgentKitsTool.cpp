@@ -399,9 +399,16 @@ namespace ValorAgentKitsTool
 			Do(0.0, [this]() { GoHome(); });
 			Key(EKeys::E);
 			Check(0.7, TEXT("Brimstone E: 지도가 열리고 커서가 보임"), [this]() { return Hand().IsMapOpen() && Controller->bShowMouseCursor; });
-			Do(0.2, [this]() { MoveMouseToWorld(Home + (Forward() * 1500.0)); });
+			Do(0.2, [this]()
+			{
+				// 두 번째 연막은 옆으로 12m. 스폰이 맵 가장자리면(헤이븐) 한쪽은 지도 밖이라, 지도 가운데 쪽으로 놓는다.
+				const AValorHUD* HUD = Controller->GetHUD<AValorHUD>();
+				const FValorAbilityMapView* View = HUD ? HUD->GetAbilityMapView() : nullptr;
+				SmokeSide = View && FVector2D::DotProduct(FVector2D(Right()), View->WorldCenter - FVector2D(Home)) < -100.0 ? -1.0 : 1.0;
+				MoveMouseToWorld(Home + (Forward() * 1500.0));
+			});
 			Key(EKeys::LeftMouseButton, 0.3);
-			Do(0.3, [this]() { MoveMouseToWorld(Home + (Forward() * 1500.0) + (Right() * 1200.0)); });
+			Do(0.3, [this]() { MoveMouseToWorld(Home + (Forward() * 1500.0) + (Right() * 1200.0 * SmokeSide)); });
 			Key(EKeys::LeftMouseButton, 0.3);
 			Shot(0.3, TEXT("Brimstone_E_Map"));
 			Check(0.0, TEXT("Brimstone E: 클릭으로 두 곳을 고름"), [this]() { return Hand().GetMapPoints().Num() == 2; });
@@ -699,6 +706,8 @@ namespace ValorAgentKitsTool
 
 		FVector Home = FVector::ZeroVector;
 		FRotator HomeRotation = FRotator::ZeroRotator;
+		// 브림스톤 E 두 번째 연막을 놓는 옆쪽(+1 오른쪽, -1 왼쪽).
+		double SmokeSide = 1.0;
 		FVector PreviewLocation = FVector::ZeroVector;
 		float StartAmount = 0.0f;
 		int32 DeathsBefore = 0;
