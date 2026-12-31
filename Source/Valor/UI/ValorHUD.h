@@ -12,6 +12,7 @@ struct FValorSprayEvaluation;
 struct FValorCrosshairSettings;
 struct FValorCrosshairLineSettings;
 struct FValorSniperCrosshairSettings;
+struct FValorCrosshairRect;
 class AValorCharacter;
 class AValorFlameReturn;
 class UValorAbilityCastComponent;
@@ -19,6 +20,11 @@ class UValorAgentAbility;
 class UValorAgentDefinition;
 class UValorHUDWidget;
 class UValorMainMenuWidget;
+class UValorShopWidget;
+class UValorScoreboardWidget;
+class UValorAgentSelectWidget;
+class UValorSettingsWidget;
+class UWidget;
 class UTexture;
 class UTexture2D;
 
@@ -61,6 +67,15 @@ public:
 	// 화면에 올린 위젯(없으면 nullptr). 도구·테스트 확인용.
 	UValorHUDWidget* GetHUDWidget() const { return HUDWidget; }
 	UValorMainMenuWidget* GetMainMenuWidget() const { return MainMenuWidget; }
+	UValorShopWidget* GetShopWidget() const { return ShopWidget; }
+	UValorScoreboardWidget* GetScoreboardWidget() const { return ScoreboardWidget; }
+	UValorAgentSelectWidget* GetAgentSelectWidget() const { return AgentSelectWidget; }
+	UValorSettingsWidget* GetSettingsWidget() const { return SettingsWidget; }
+
+	// 도구·테스트: 이 클릭 이름(BuyShield_0, SelectAgent_2, Set_Tab_1, LockIn 등)을 누를 수 있는 화면 자리(뷰포트 픽셀, 가운데).
+	// 위젯 창이면 그 버튼, 캔버스 창이면 클릭 영역에서 찾는다. 지금 누를 수 없으면 false.
+	// 위젯 버튼이면 OutAbsolute에 Slate 절대 좌표도 준다(그 자리를 Slate로 눌러야 버튼이 받는다). 캔버스면 그대로 둔다.
+	bool FindClickableAction(const FString& Action, FVector2D& OutViewportPixel, FVector2D* OutAbsolute = nullptr) const;
 
 protected:
 	// 화면에 쓸 위젯 블루프린트. 소프트 참조라 없어도 캔버스 화면으로 동작한다. 다른 위젯으로 바꾸려면 AValorHUD를 부모로 BP를 만들어 여기를 고친다.
@@ -69,6 +84,19 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
 	TSoftClassPtr<UValorMainMenuWidget> MainMenuWidgetClass = TSoftClassPtr<UValorMainMenuWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorMainMenu.WBP_ValorMainMenu_C")));
+
+	// 상점·점수판·요원 선택·설정 창. 없으면 그 창만 캔버스로 그린다.
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
+	TSoftClassPtr<UValorShopWidget> ShopWidgetClass = TSoftClassPtr<UValorShopWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorShop.WBP_ValorShop_C")));
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
+	TSoftClassPtr<UValorScoreboardWidget> ScoreboardWidgetClass = TSoftClassPtr<UValorScoreboardWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorScoreboard.WBP_ValorScoreboard_C")));
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
+	TSoftClassPtr<UValorAgentSelectWidget> AgentSelectWidgetClass = TSoftClassPtr<UValorAgentSelectWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorAgentSelect.WBP_ValorAgentSelect_C")));
+
+	UPROPERTY(EditDefaultsOnly, Category="Valor|Widget")
+	TSoftClassPtr<UValorSettingsWidget> SettingsWidgetClass = TSoftClassPtr<UValorSettingsWidget>(FSoftObjectPath(TEXT("/Game/Valor/UI/WBP_ValorSettings.WBP_ValorSettings_C")));
 
 	// 조준선 모양(색·외곽선·가운데 점·안쪽/바깥 선)은 플레이어 설정(UValorUserSettings::Crosshair)에서 읽는다.
 	// 길이/두께/간격은 1080p 기준 픽셀이며 해상도에 비례해 확대된다.
@@ -171,14 +199,37 @@ private:
 	bool UpdateHUDWidget();
 	bool UpdateStartScreen();
 
+	// 상점·점수판·요원 선택·설정 창 위젯(ValorHUDWidgetHost.cpp). 열려 있지 않으면 숨긴다. true면 그 창을 캔버스로 그리지 않는다.
+	bool UpdateShopWidget(bool bAllowed);
+	bool UpdateScoreboardWidget(bool bShown);
+	bool UpdateAgentSelectWidget(bool bAllowed);
+	bool UpdateSettingsWidget();
+	void HideMenuWidgets();
+
 	UPROPERTY(Transient)
 	TObjectPtr<UValorHUDWidget> HUDWidget;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UValorMainMenuWidget> MainMenuWidget;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UValorShopWidget> ShopWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UValorScoreboardWidget> ScoreboardWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UValorAgentSelectWidget> AgentSelectWidget;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UValorSettingsWidget> SettingsWidget;
+
 	bool bHUDWidgetTried = false;
 	bool bMainMenuWidgetTried = false;
+	bool bShopWidgetTried = false;
+	bool bScoreboardWidgetTried = false;
+	bool bAgentSelectWidgetTried = false;
+	bool bSettingsWidgetTried = false;
 
 	// 조준경 화면: 머티리얼이 있으면 화면 전체에 그리고, 없으면 원형 마스크 + 조준선을 직접 그린다.
 	void DrawScopeOverlay(const class AValorWeaponBase& Weapon, float CenterX, float CenterY, float UIScale);
@@ -189,6 +240,7 @@ private:
 	// 조준 중 조준경 점(조준 방식 SCOPE DOT)과 저격 조준경 가운데 점(9-3). 설정 창 미리보기도 쓴다.
 	void DrawAdsDot(const FValorCrosshairSettings& Crosshair, float CenterX, float CenterY, float Scale);
 	void DrawSniperDot(const FValorSniperCrosshairSettings& Sniper, float CenterX, float CenterY, float Scale);
+	void DrawCrosshairRects(const TArray<FValorCrosshairRect>& Rects);
 	void DrawRect2D(const FLinearColor& Color, float X, float Y, float Width, float Height, float Opacity);
 	void DrawRecoilDebug(float CenterX, float CenterY, float FocalLengthPixels, const FValorSprayEvaluation& Spray, const FValorShooterStance& Stance, const FRotator& AppliedViewOffset);
 

@@ -28,6 +28,7 @@
 #include "Settings/ValorUserSettings.h"
 #include "Session/ValorSessionSubsystem.h"
 #include "UI/ValorHUDView.h"
+#include "UI/ValorCrosshairShapes.h"
 
 namespace
 {
@@ -62,14 +63,6 @@ namespace
 	{
 		return ValorWeaponDisplay::GetDisplayName(WeaponClass);
 	}
-
-	struct FCrosshairRect
-	{
-		float X;
-		float Y;
-		float Width;
-		float Height;
-	};
 }
 
 void AValorHUD::DrawHUD()
@@ -97,7 +90,8 @@ void AValorHUD::DrawHUD()
 		{
 			DrawMainMenu(TextUIScale);
 		}
-		if (IsSettingsMenuOpen())
+		// 설정 창 위젯이 없으면 캔버스 설정 창.
+		if (!UpdateSettingsWidget() && IsSettingsMenuOpen())
 		{
 			DrawSettingsMenu(TextUIScale);
 		}
@@ -208,24 +202,34 @@ void AValorHUD::DrawHUD()
 			DrawAbilityBar(CenterX, TextUIScale);
 		}
 		DrawHeldAbility(CenterX, CenterY, TextUIScale);
-		// 설정 창이 열려 있으면 그 아래 창(상점·요원 선택)은 그리지 않는다(클릭 영역이 겹치지 않게).
-		if (!IsSettingsMenuOpen())
+		// 설정 창이 열려 있으면 그 아래 창(상점·요원 선택)은 그리지 않는다(클릭 영역이 겹치지 않게). 위젯이 있으면 위젯이 그린다.
+		const bool bWindowsAllowed = !IsSettingsMenuOpen();
+		if (!UpdateShopWidget(bWindowsAllowed) && bWindowsAllowed)
 		{
 			DrawBuyMenu(CenterX, TextUIScale);
+		}
+		if (!UpdateAgentSelectWidget(bWindowsAllowed) && bWindowsAllowed)
+		{
 			DrawAgentSelect(CenterX, TextUIScale);
 		}
+	}
+	else
+	{
+		UpdateShopWidget(false);
+		UpdateAgentSelectWidget(false);
 	}
 
 	// 핑은 세계 위 표시라 점수판·설정 창 아래, 채팅은 그 위.
 	DrawPings(TextUIScale);
 	DrawChat(TextUIScale);
 
-	if (ShouldShowScoreboard())
+	const bool bScoreboard = ShouldShowScoreboard();
+	if (!UpdateScoreboardWidget(bScoreboard) && bScoreboard)
 	{
 		DrawScoreboard(CenterX, CenterY, TextUIScale);
 	}
 
-	if (IsSettingsMenuOpen())
+	if (!UpdateSettingsWidget() && IsSettingsMenuOpen())
 	{
 		DrawSettingsMenu(TextUIScale);
 	}
@@ -273,56 +277,17 @@ void AValorHUD::DrawCrosshair(const FValorCrosshairSettings& Crosshair, float Ce
 	// 발로란트 크로스헤어 옵션과 같은 의미로 벌린다.
 	//  - Firing Error: 연사로 늘어난 탄퍼짐(완전 회복 상태 대비 증가분).
 	//  - Movement Error: 이동/점프로 늘어난 탄퍼짐.
-	for (const FValorCrosshairLineSettings* Lines : {&Crosshair.Inner, &Crosshair.Outer})
-	{
-		const float ExtraOffset = (Lines->bFiringError ? FiringErrorPixels : 0.0f) + (Lines->bMovementError ? MovementErrorPixels : 0.0f);
-		DrawCrosshairLines(Crosshair, *Lines, CenterX, CenterY, Scale, ExtraOffset);
-	}
-
-	if (Crosshair.bCenterDot && Crosshair.CenterDotOpacity > 0.0f)
-	{
-		const float DotSize = FMath::Max(1.0f, Crosshair.CenterDotThickness * Scale);
-		if (Crosshair.bOutlines)
-		{
-			const float Outline = Crosshair.OutlineThickness * Scale;
-			DrawRect2D(FLinearColor::Black, CenterX - (DotSize * 0.5f) - Outline, CenterY - (DotSize * 0.5f) - Outline, DotSize + (Outline * 2.0f), DotSize + (Outline * 2.0f), Crosshair.OutlineOpacity * Crosshair.CenterDotOpacity);
-		}
-		DrawRect2D(FLinearColor::FromSRGBColor(Crosshair.Color), CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, Crosshair.CenterDotOpacity);
-	}
+	// 모양은 설정 창 미리보기 위젯과 같은 함수가 만든다(ValorCrosshairShapes).
+	TArray<FValorCrosshairRect> Rects;
+	ValorCrosshairShapes::AddCrosshair(Crosshair, CenterX, CenterY, Scale, FiringErrorPixels, MovementErrorPixels, Rects);
+	DrawCrosshairRects(Rects);
 }
 
-void AValorHUD::DrawCrosshairLines(const FValorCrosshairSettings& Crosshair, const FValorCrosshairLineSettings& Lines, float CenterX, float CenterY, float Scale, float ExtraOffset)
+void AValorHUD::DrawCrosshairRects(const TArray<FValorCrosshairRect>& Rects)
 {
-	const float Length = Lines.Length * Scale;
-	const float Thickness = Lines.Thickness * Scale;
-	const float Offset = (Lines.Offset * Scale) + ExtraOffset;
-	if (!Lines.bShow || Length <= 0.0f || Thickness <= 0.0f || Lines.Opacity <= 0.0f)
+	for (const FValorCrosshairRect& Rect : Rects)
 	{
-		return;
-	}
-
-	const float HalfThickness = Thickness * 0.5f;
-	const FCrosshairRect Rects[] =
-	{
-		{CenterX - HalfThickness, CenterY - Offset - Length, Thickness, Length},
-		{CenterX - HalfThickness, CenterY + Offset, Thickness, Length},
-		{CenterX - Offset - Length, CenterY - HalfThickness, Length, Thickness},
-		{CenterX + Offset, CenterY - HalfThickness, Length, Thickness},
-	};
-
-	if (Crosshair.bOutlines && Crosshair.OutlineThickness > 0.0f)
-	{
-		const float Outline = Crosshair.OutlineThickness * Scale;
-		for (const FCrosshairRect& Rect : Rects)
-		{
-			DrawRect2D(FLinearColor::Black, Rect.X - Outline, Rect.Y - Outline, Rect.Width + (Outline * 2.0f), Rect.Height + (Outline * 2.0f), Crosshair.OutlineOpacity * Lines.Opacity);
-		}
-	}
-
-	const FLinearColor Color = FLinearColor::FromSRGBColor(Crosshair.Color);
-	for (const FCrosshairRect& Rect : Rects)
-	{
-		DrawRect2D(Color, Rect.X, Rect.Y, Rect.Width, Rect.Height, Lines.Opacity);
+		DrawRect2D(Rect.Color, Rect.X, Rect.Y, Rect.Width, Rect.Height, 1.0f);
 	}
 }
 
@@ -438,24 +403,17 @@ void AValorHUD::DrawScopeOverlay(const AValorWeaponBase& Weapon, float CenterX, 
 
 void AValorHUD::DrawAdsDot(const FValorCrosshairSettings& Crosshair, float CenterX, float CenterY, float Scale)
 {
-	const float DotSize = ADSDotSize * Scale;
-	if (Crosshair.bOutlines)
-	{
-		const float Outline = Crosshair.OutlineThickness * Scale;
-		DrawRect2D(FLinearColor::Black, CenterX - (DotSize * 0.5f) - Outline, CenterY - (DotSize * 0.5f) - Outline, DotSize + (Outline * 2.0f), DotSize + (Outline * 2.0f), Crosshair.OutlineOpacity);
-	}
-	DrawRect2D(FLinearColor::FromSRGBColor(Crosshair.Color), CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, 1.0f);
+	TArray<FValorCrosshairRect> Rects;
+	ValorCrosshairShapes::AddAdsDot(Crosshair, CenterX, CenterY, Scale, ADSDotSize, Rects);
+	DrawCrosshairRects(Rects);
 }
 
 void AValorHUD::DrawSniperDot(const FValorSniperCrosshairSettings& Sniper, float CenterX, float CenterY, float Scale)
 {
 	// 저격 점(9-3): 두께 1 = ScopeCenterDotSize(3)픽셀. 끄거나 두께 0이면 그리지 않는다.
-	if (!Sniper.bCenterDot || Sniper.CenterDotThickness <= 0.0f)
-	{
-		return;
-	}
-	const float DotSize = FMath::Max(1.0f, ScopeCenterDotSize * Sniper.CenterDotThickness * Scale);
-	DrawRect2D(FLinearColor::FromSRGBColor(Sniper.Color), CenterX - (DotSize * 0.5f), CenterY - (DotSize * 0.5f), DotSize, DotSize, Sniper.CenterDotOpacity);
+	TArray<FValorCrosshairRect> Rects;
+	ValorCrosshairShapes::AddSniperDot(Sniper, CenterX, CenterY, Scale, ScopeCenterDotSize, Rects);
+	DrawCrosshairRects(Rects);
 }
 
 float AValorHUD::DrawShadowedText(const FString& Text, const FLinearColor& Color, float X, float Y, UFont* Font, float Scale, float AlignX)

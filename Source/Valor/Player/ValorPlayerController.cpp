@@ -357,44 +357,8 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 
 	// 설정 창 KEYS 탭에서 키를 기다리는 중: 누른 키를 묶고 게임·클릭으로 넘기지 않는다.
 	// 마우스 이동(축)은 그대로 넘겨 커서가 움직이게 한다. ~(콘솔)도 넘긴다.
-	if (IsLocalController() && bSettingsOpen && KeyCaptureAction != EValorKeyAction::Count && Params.Event == IE_Pressed && !Params.Key.IsAnalog()
-		&& Params.Key != EKeys::Tilde)
+	if (Params.Event == IE_Pressed && !Params.Key.IsAnalog() && TryCaptureSettingsKey(Params.Key))
 	{
-		if (Params.Key == EKeys::Escape || Params.Key == EKeys::F10)
-		{
-			KeyBindMessage = TEXT("CANCELLED");
-			KeyCaptureAction = EValorKeyAction::Count;
-			return true;
-		}
-
-		const EValorKeyAction Action = KeyCaptureAction;
-		const int32 Slot = KeyCaptureSlot;
-		const TCHAR* SlotLabel = Slot == 0 ? TEXT("") : TEXT(" (2ND)");
-		EValorKeyAction Swapped = EValorKeyAction::Count;
-		int32 SwappedSlot = 0;
-		// 보조 키(9-2): Backspace는 그 칸을 비운다.
-		if (ValorKeyBindingRules::IsClearKey(Params.Key))
-		{
-			UValorUserSettings::Get().ClearKey(Action, Slot);
-			KeyBindMessage = FString::Printf(TEXT("%s%s CLEARED"), ValorKeyBindingRules::GetActionLabel(Action), SlotLabel);
-			KeyCaptureAction = EValorKeyAction::Count;
-		}
-		else if (UValorUserSettings::Get().SetKey(Action, Slot, Params.Key, Swapped, SwappedSlot))
-		{
-			const UValorUserSettings& Settings = UValorUserSettings::Get();
-			KeyBindMessage = FString::Printf(TEXT("%s%s = %s"), ValorKeyBindingRules::GetActionLabel(Action), SlotLabel, *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Action, Slot)));
-			if (Swapped != EValorKeyAction::Count)
-			{
-				KeyBindMessage += FString::Printf(TEXT("   (%s%s MOVED TO %s)"), ValorKeyBindingRules::GetActionLabel(Swapped), SwappedSlot == 0 ? TEXT("") : TEXT(" (2ND)"),
-					*ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Swapped, SwappedSlot)));
-			}
-			KeyCaptureAction = EValorKeyAction::Count;
-		}
-		else
-		{
-			// 게임패드 등 묶을 수 없는 키: 계속 기다린다.
-			KeyBindMessage = FString::Printf(TEXT("%s CANNOT BE BOUND"), *ValorKeyBindingRules::GetKeyLabel(Params.Key));
-		}
 		return true;
 	}
 
@@ -463,6 +427,52 @@ bool AValorPlayerController::InputKey(const FInputKeyParams& Params)
 		}
 	}
 	return Super::InputKey(Params);
+}
+
+bool AValorPlayerController::TryCaptureSettingsKey(const FKey& Key)
+{
+	// 설정 창 KEYS 탭에서 키를 기다리는 중일 때만. ~(콘솔)는 넘긴다.
+	if (!IsLocalController() || !bSettingsOpen || KeyCaptureAction == EValorKeyAction::Count || Key == EKeys::Tilde)
+	{
+		return false;
+	}
+
+	if (Key == EKeys::Escape || Key == EKeys::F10)
+	{
+		KeyBindMessage = TEXT("CANCELLED");
+		KeyCaptureAction = EValorKeyAction::Count;
+		return true;
+	}
+
+	const EValorKeyAction Action = KeyCaptureAction;
+	const int32 Slot = KeyCaptureSlot;
+	const TCHAR* SlotLabel = Slot == 0 ? TEXT("") : TEXT(" (2ND)");
+	EValorKeyAction Swapped = EValorKeyAction::Count;
+	int32 SwappedSlot = 0;
+	// 보조 키(9-2): Backspace는 그 칸을 비운다.
+	if (ValorKeyBindingRules::IsClearKey(Key))
+	{
+		UValorUserSettings::Get().ClearKey(Action, Slot);
+		KeyBindMessage = FString::Printf(TEXT("%s%s CLEARED"), ValorKeyBindingRules::GetActionLabel(Action), SlotLabel);
+		KeyCaptureAction = EValorKeyAction::Count;
+	}
+	else if (UValorUserSettings::Get().SetKey(Action, Slot, Key, Swapped, SwappedSlot))
+	{
+		const UValorUserSettings& Settings = UValorUserSettings::Get();
+		KeyBindMessage = FString::Printf(TEXT("%s%s = %s"), ValorKeyBindingRules::GetActionLabel(Action), SlotLabel, *ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Action, Slot)));
+		if (Swapped != EValorKeyAction::Count)
+		{
+			KeyBindMessage += FString::Printf(TEXT("   (%s%s MOVED TO %s)"), ValorKeyBindingRules::GetActionLabel(Swapped), SwappedSlot == 0 ? TEXT("") : TEXT(" (2ND)"),
+				*ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Swapped, SwappedSlot)));
+		}
+		KeyCaptureAction = EValorKeyAction::Count;
+	}
+	else
+	{
+		// 게임패드 등 묶을 수 없는 키: 계속 기다린다.
+		KeyBindMessage = FString::Printf(TEXT("%s CANNOT BE BOUND"), *ValorKeyBindingRules::GetKeyLabel(Key));
+	}
+	return true;
 }
 
 bool AValorPlayerController::HandleMenuTextKey(const FInputKeyParams& Params)

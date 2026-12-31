@@ -6,6 +6,8 @@
 #include "UI/ValorHUDView.h"
 #include "UI/ValorHUDWidget.h"
 #include "UI/ValorMainMenuWidget.h"
+#include "UI/ValorMenuWidgets.h"
+#include "UI/ValorSettingsWidgets.h"
 #include "ValorGameState.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -92,7 +94,21 @@ bool FValorHUDWidgetNamesTest::RunTest(const FString& Parameters)
 		{TEXT("WBP_ValorAbilitySlot"), UValorAbilitySlotWidget::StaticClass()},
 		{TEXT("WBP_ValorWeaponSlot"), UValorWeaponSlotWidget::StaticClass()},
 		{TEXT("WBP_ValorKillFeedRow"), UValorKillFeedRowWidget::StaticClass()},
-		{TEXT("WBP_ValorMainMenu"), UValorMainMenuWidget::StaticClass()}};
+		{TEXT("WBP_ValorMainMenu"), UValorMainMenuWidget::StaticClass()},
+		{TEXT("WBP_ValorMenuButton"), UValorMenuButtonWidget::StaticClass()},
+		{TEXT("WBP_ValorShop"), UValorShopWidget::StaticClass()},
+		{TEXT("WBP_ValorShopColumn"), UValorShopColumnWidget::StaticClass()},
+		{TEXT("WBP_ValorShopItem"), UValorShopItemWidget::StaticClass()},
+		{TEXT("WBP_ValorScoreboard"), UValorScoreboardWidget::StaticClass()},
+		{TEXT("WBP_ValorScoreboardRow"), UValorScoreboardRowWidget::StaticClass()},
+		{TEXT("WBP_ValorRoundCell"), UValorRoundCellWidget::StaticClass()},
+		{TEXT("WBP_ValorAgentSelect"), UValorAgentSelectWidget::StaticClass()},
+		{TEXT("WBP_ValorAgentCard"), UValorAgentCardWidget::StaticClass()},
+		{TEXT("WBP_ValorAgentTeamRow"), UValorAgentTeamRowWidget::StaticClass()},
+		{TEXT("WBP_ValorSettings"), UValorSettingsWidget::StaticClass()},
+		{TEXT("WBP_ValorSettingsColumn"), UValorSettingsColumnWidget::StaticClass()},
+		{TEXT("WBP_ValorSettingsRow"), UValorSettingsRowWidget::StaticClass()},
+		{TEXT("WBP_ValorSettingsPlayerRow"), UValorSettingsPlayerRowWidget::StaticClass()}};
 	for (const TPair<const TCHAR*, UClass*>& Item : Expected)
 	{
 		const FString Path = FString::Printf(TEXT("/Game/Valor/UI/%s.%s_C"), Item.Key, Item.Key);

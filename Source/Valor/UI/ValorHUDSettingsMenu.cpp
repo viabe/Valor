@@ -19,6 +19,7 @@
 #include "ValorGameState.h"
 #include "GameFramework/GameStateBase.h"
 #include "Player/ValorPlayerState.h"
+#include "UI/ValorSettingsMenuView.h"
 
 namespace ValorSettingsMenu
 {
@@ -1057,4 +1058,210 @@ void AValorHUD::DrawSettingsMenu(float RequestedScale)
 	// 아래 안내.
 	DrawShadowedText(TEXT("CHANGES SAVE AUTOMATICALLY   |   ESC / F10 TO CLOSE   |   CONSOLE: ValorSens 0.4   ValorCrosshairColor 00FF00   ValorBindKey Jump V"),
 		HintColor, PanelX + (PanelWidth * 0.5f), PanelY + PanelHeight - (34.0f * S), SmallFont, S, 0.5f);
+}
+
+// === 위젯 설정 창이 쓰는 값(ValorSettingsMenuView.h) ===
+// 캔버스 그리기와 같은 항목 표·같은 클릭 이름을 쓴다. 클릭은 위젯이 NotifyHitBoxClick으로 넘겨 HandleSettingsHitBox가 처리한다.
+
+namespace ValorSettingsMenu
+{
+	namespace
+	{
+		FValorSettingsButtonView MakeButton(const FString& Label, const FString& Action, bool bSelected = false)
+		{
+			FValorSettingsButtonView Button;
+			Button.Label = Label;
+			Button.Action = Action;
+			Button.bSelected = bSelected;
+			return Button;
+		}
+
+		FValorSettingsRowView MakeRow(const FItem& Item, const AValorPlayerController& Controller, const UValorUserSettings& Settings)
+		{
+			UValorUserSettings& Editable = const_cast<UValorUserSettings&>(Settings);
+			FValorSettingsRowView Row;
+			Row.Id = Item.Id;
+			Row.Label = Item.Label;
+			const FString Id = Item.Id.ToString();
+			switch (Item.Type)
+			{
+			case EItemType::Header:
+				Row.Type = EValorSettingsRowType::Header;
+				break;
+			case EItemType::Float:
+				if (Item.FloatRef)
+				{
+					// FloatRef는 고칠 수 있는 참조를 돌려주지만 여기서는 읽기만 한다.
+					const float Value = Item.FloatRef(Editable);
+					Row.Type = EValorSettingsRowType::Float;
+					Row.Value = Item.bPercent ? ValorAudioRules::FormatPercent(Value) : FormatValue(Value, Item.Decimals);
+					Row.Fraction = ValorSettingsRules::ValueToFraction(Value, Item.Min, Item.Max);
+					Row.Buttons.Add(MakeButton(TEXT("-"), FString::Printf(TEXT("Set_%s_Minus"), *Id)));
+					Row.Buttons.Add(MakeButton(TEXT("+"), FString::Printf(TEXT("Set_%s_Plus"), *Id)));
+				}
+				break;
+			case EItemType::Bool:
+				if (Item.BoolRef)
+				{
+					const bool bValue = Item.BoolRef(Editable);
+					Row.Type = EValorSettingsRowType::Bool;
+					Row.Buttons.Add(MakeButton(Item.TrueLabel, FString::Printf(TEXT("Set_%s_On"), *Id), bValue));
+					Row.Buttons.Add(MakeButton(Item.FalseLabel, FString::Printf(TEXT("Set_%s_Off"), *Id), !bValue));
+				}
+				break;
+			case EItemType::Choice:
+				if (Item.ChoiceGet && Item.ChoiceLabel)
+				{
+					Row.Type = EValorSettingsRowType::Choice;
+					Row.Value = Item.ChoiceLabel(Item.ChoiceGet(Settings));
+					Row.Buttons.Add(MakeButton(TEXT("<"), FString::Printf(TEXT("Set_%s_Minus"), *Id)));
+					Row.Buttons.Add(MakeButton(TEXT(">"), FString::Printf(TEXT("Set_%s_Plus"), *Id)));
+				}
+				break;
+			case EItemType::Key:
+				Row.Type = EValorSettingsRowType::Key;
+				for (int32 Slot = 0; Slot < ValorKeyBindingRules::NumSlots; ++Slot)
+				{
+					const bool bCapturing = Controller.KeyCaptureAction == Item.KeyAction && Controller.KeyCaptureSlot == Slot;
+					Row.Buttons.Add(MakeButton(bCapturing ? FString(TEXT("PRESS A KEY")) : ValorKeyBindingRules::GetKeyLabel(Settings.GetKey(Item.KeyAction, Slot)),
+						FString::Printf(TEXT("Set_%s_%s"), Slot == 0 ? TEXT("Key") : TEXT("Key2"), *ValorKeyBindingRules::GetActionId(Item.KeyAction).ToString()), bCapturing));
+				}
+				break;
+			case EItemType::Color:
+			{
+				Row.Type = EValorSettingsRowType::Color;
+				const FColor Current = Editable.EditMenuCrosshair().Color;
+				Row.Value = FString::Printf(TEXT("#%s"), *Current.ToHex().Left(6));
+				const TArray<FColor>& Presets = ValorSettingsRules::GetCrosshairColorPresets();
+				for (int32 Index = 0; Index < Presets.Num(); ++Index)
+				{
+					FValorSettingsButtonView Swatch = MakeButton(FString(), FString::Printf(TEXT("Set_Color_%d"), Index), Current == Presets[Index]);
+					Swatch.Swatch = FLinearColor::FromSRGBColor(Presets[Index]);
+					Row.Buttons.Add(Swatch);
+				}
+				break;
+			}
+			}
+			return Row;
+		}
+	}
+
+	FValorSettingsView BuildView(const AValorPlayerController& Controller)
+	{
+		FValorSettingsView View;
+		const UValorUserSettings& Settings = UValorUserSettings::Get();
+		UValorUserSettings& Editable = const_cast<UValorUserSettings&>(Settings);
+		const int32 Tab = FMath::Clamp(Controller.SettingsTab, 0, NumTabs - 1);
+		View.Tab = Tab;
+
+		static const TCHAR* const TabNames[] = {TEXT("CONTROLS"), TEXT("CROSSHAIR"), TEXT("KEYS"), TEXT("PLAYERS"), TEXT("VIDEO"), TEXT("AUDIO")};
+		for (int32 Index = 0; Index < NumTabs; ++Index)
+		{
+			View.Tabs.Add(MakeButton(TabNames[Index], FString::Printf(TEXT("Set_Tab_%d"), Index), Index == Tab));
+		}
+
+		// 오른쪽 위 버튼(왼쪽부터): (게임 중) 팀 바꾸기 또는 항복, 나가기, 탭 초기화, 닫기.
+		const UWorld* World = Controller.GetWorld();
+		if (!Controller.IsInMainMenu())
+		{
+			const AValorGameState* GameState = World ? World->GetGameState<AValorGameState>() : nullptr;
+			if (GameState && GameState->UsesRounds())
+			{
+				const bool bLobby = GameState->GetRoundPhase() == EValorRoundPhase::WaitingToStart && GameState->GetRoundNumber() == 0;
+				View.TopButtons.Add(bLobby ? MakeButton(TEXT("SWITCH TEAM"), TEXT("Set_SwitchTeam")) : MakeButton(TEXT("SURRENDER"), TEXT("Set_Surrender")));
+			}
+			const bool bConfirming = World && World->GetRealTimeSeconds() <= Controller.LeaveConfirmUntil;
+			FValorSettingsButtonView Leave = MakeButton(bConfirming ? TEXT("CONFIRM LEAVE") : TEXT("LEAVE MATCH"), TEXT("Set_Leave"));
+			Leave.bWarning = bConfirming;
+			View.TopButtons.Add(Leave);
+		}
+		View.TopButtons.Add(MakeButton(TEXT("RESET TAB"), TEXT("Set_Reset")));
+		View.TopButtons.Add(MakeButton(TEXT("CLOSE"), TEXT("Set_Close")));
+
+		for (const TArray<FItem>& Column : GetColumns(Tab))
+		{
+			TArray<FValorSettingsRowView>& Rows = View.Columns.AddDefaulted_GetRef();
+			for (const FItem& Item : Column)
+			{
+				Rows.Add(MakeRow(Item, Controller, Settings));
+			}
+		}
+
+		const bool bHasMessage = !Controller.KeyBindMessage.IsEmpty();
+		View.bCrosshairTab = Tab == 1;
+		View.bPlayersTab = Tab == 3;
+		if (View.bCrosshairTab)
+		{
+			View.CrosshairProfile = Settings.GetCrosshairEditProfile();
+			static const TCHAR* const ProfileNames[] = {TEXT("PRIMARY"), TEXT("ADS"), TEXT("SNIPER")};
+			for (int32 Index = 0; Index < 3; ++Index)
+			{
+				View.Profiles.Add(MakeButton(ProfileNames[Index], FString::Printf(TEXT("Set_Profile_%d"), Index), Index == View.CrosshairProfile));
+			}
+			View.CodeButtons.Add(MakeButton(TEXT("COPY CODE"), TEXT("Set_CodeCopy")));
+			View.CodeButtons.Add(MakeButton(TEXT("PASTE CODE"), TEXT("Set_CodePaste")));
+			const bool bAdsItemsUnused = View.CrosshairProfile == 1 && Settings.GetAdsCrosshairMode() != EValorAdsCrosshairMode::Custom;
+			View.Hint = bHasMessage ? Controller.KeyBindMessage
+				: (bAdsItemsUnused ? FString(TEXT("ADS CROSSHAIR = CUSTOM TO USE THE ITEMS ABOVE WHILE AIMING"))
+					: FString::Printf(TEXT("VALORANT CODE:  %s"), *ValorCrosshairCode::Make(Editable.MakeCrosshairCodeData())));
+		}
+		else if (View.bPlayersTab)
+		{
+			const AValorPlayerState* SelfState = Controller.GetPlayerState<AValorPlayerState>();
+			const EValorTeam SelfTeam = SelfState ? SelfState->GetTeam() : EValorTeam::None;
+			for (const AValorPlayerState* Player : GetOtherPlayers(World, Controller.PlayerState))
+			{
+				FValorSettingsPlayerRowView Row;
+				Row.Name = Player->GetPlayerName().Left(24);
+				const bool bAlly = Player->GetTeam() != EValorTeam::None && Player->GetTeam() == SelfTeam;
+				Row.bEnemy = Player->GetTeam() != EValorTeam::None && SelfTeam != EValorTeam::None && !bAlly;
+				Row.Team = bAlly ? TEXT("ALLY") : (Row.bEnemy ? TEXT("ENEMY") : TEXT("-"));
+				const bool bChatMuted = Controller.IsChatMuted(Player->GetPlayerName());
+				const bool bPingMuted = Controller.IsPingMuted(Player->GetPlayerName());
+				Row.Chat = MakeButton(bChatMuted ? TEXT("MUTED") : TEXT("ON"), FString::Printf(TEXT("Set_Mute_Chat_%d"), Player->GetPlayerId()), bChatMuted);
+				Row.Ping = MakeButton(bPingMuted ? TEXT("MUTED") : TEXT("ON"), FString::Printf(TEXT("Set_Mute_Ping_%d"), Player->GetPlayerId()), bPingMuted);
+				View.Players.Add(MoveTemp(Row));
+			}
+			View.Hint = TEXT("MUTING HIDES THAT PLAYER'S CHAT AND PINGS ON YOUR SCREEN ONLY.  IT RESETS WHEN YOU LEAVE THE SERVER.  CONSOLE: ValorMute <NAME>");
+		}
+		else if (Tab == 0)
+		{
+			const float DegreesPerCount = ValorSettingsRules::YawDegreesPerCount * Settings.GetControls().MouseSensitivity;
+			auto CentimetersPer360 = [DegreesPerCount](float Dpi) { return DegreesPerCount > 0.0f ? (360.0f / DegreesPerCount) / Dpi * 2.54f : 0.0f; };
+			View.Hint = FString::Printf(TEXT("360 TURN:  %.1f cm @ 400 DPI   |   %.1f cm @ 800 DPI   |   %.1f cm @ 1600 DPI   (SAME NUMBERS AS VALORANT SENSITIVITY)"),
+				CentimetersPer360(400.0f), CentimetersPer360(800.0f), CentimetersPer360(1600.0f));
+		}
+		else if (Tab == 2)
+		{
+			View.Hint = bHasMessage ? Controller.KeyBindMessage
+				: FString(TEXT("CLICK A KEY (LEFT: PRIMARY, RIGHT: SECONDARY), THEN PRESS THE NEW KEY.  A KEY IN USE SWAPS.  BACKSPACE CLEARS, ESC CANCELS.  ESC / F10 / ENTER ARE FIXED."));
+		}
+		else if (Tab == 4)
+		{
+			View.Hint = TEXT("CHANGES APPLY RIGHT AWAY.  GRAPHICS QUALITY SETS ALL DETAILS.  RENDER SCALE BELOW 100% IS FASTER BUT BLURRIER.  BORDERLESS USES THE DESKTOP SIZE.");
+		}
+		else if (Tab == 5)
+		{
+			View.Hint = TEXT("CHANGES APPLY RIGHT AWAY.  VOICE IS FOR AGENT VOICE LINES (NONE YET).  MUTE WHEN UNFOCUSED: NO SOUND WHILE THE GAME WINDOW IS IN THE BACKGROUND.");
+		}
+		View.bMessage = bHasMessage && (Tab == 1 || Tab == 2);
+		View.Footer = TEXT("CHANGES SAVE AUTOMATICALLY   |   ESC / F10 TO CLOSE   |   CONSOLE: ValorSens 0.4   ValorCrosshairColor 00FF00   ValorBindKey Jump V");
+		return View;
+	}
+
+	bool SetFloatFraction(FName Id, float Fraction)
+	{
+		const FItem* Item = FindItem(Id);
+		if (!Item || Item->Type != EItemType::Float || !Item->FloatRef)
+		{
+			return false;
+		}
+		Item->FloatRef(UValorUserSettings::Get()) = ValorSettingsRules::FractionToValue(Fraction, Item->Min, Item->Max, Item->Step);
+		return true;
+	}
+
+	void SaveSettings()
+	{
+		UValorUserSettings::Get().Save();
+	}
 }

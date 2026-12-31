@@ -15,6 +15,8 @@
 #include "Misc/Paths.h"
 #include "Player/ValorPlayerController.h"
 #include "Player/ValorPlayerState.h"
+#include "UI/ValorHUD.h"
+#include "Tests/ValorWidgetToolCommon.h"
 #include "UnrealClient.h"
 #include "ValorCharacter.h"
 #include "ValorGameState.h"
@@ -191,32 +193,19 @@ namespace ValorMatchFlowTool
 				Test->AddInfo(FString::Printf(TEXT("MATCH key B: buyMenuOpen=%d cursor=%d"), Controller->IsBuyMenuOpen() ? 1 : 0, Controller->bShowMouseCursor ? 1 : 0));
 				Expect(Controller->IsBuyMenuOpen(), TEXT("B 키로 구매 메뉴가 열림"));
 
-				// 경량 실드 칸(HUD 클릭 영역) 위로 마우스를 옮긴다. 칸 좌표는 HUD가 매 프레임 정하므로 화면을 훑어 찾는다.
-				const AHUD* HUD = Controller->GetHUD();
-				const FHUDHitBox* ShieldCard = HUD ? HUD->GetHitBoxWithName(TEXT("BuyShield_0")) : nullptr;
+				// 경량 실드 칸 위로 마우스를 옮긴다(위젯 상점이면 그 버튼, 캔버스 상점이면 클릭 영역).
+				const AValorHUD* HUD = Cast<AValorHUD>(Controller->GetHUD());
 				FViewport* Viewport = Controller->GetLocalPlayer() && Controller->GetLocalPlayer()->ViewportClient ? Controller->GetLocalPlayer()->ViewportClient->Viewport : nullptr;
-				bool bFound = false;
-				if (ShieldCard && Viewport)
+				FVector2D Pixel;
+				FVector2D Absolute(-1.0, -1.0);
+				const bool bFound = HUD && Viewport && HUD->FindClickableAction(TEXT("BuyShield_0"), Pixel, &Absolute);
+				ShieldClickAbsolute.Reset();
+				if (bFound)
 				{
-					const FIntPoint ViewSize = Viewport->GetSizeXY();
-					FVector2D Sum = FVector2D::ZeroVector;
-					int32 Count = 0;
-					for (int32 Y = 0; Y < ViewSize.Y; Y += 6)
+					Viewport->SetMouse(FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+					if (Absolute.X >= 0.0)
 					{
-						for (int32 X = 0; X < ViewSize.X; X += 6)
-						{
-							if (ShieldCard->Contains(FVector2D(X, Y)))
-							{
-								Sum += FVector2D(X, Y);
-								++Count;
-							}
-						}
-					}
-					if (Count > 0)
-					{
-						const FVector2D Center = Sum / Count;
-						Viewport->SetMouse(FMath::RoundToInt(Center.X), FMath::RoundToInt(Center.Y));
-						bFound = true;
+						ShieldClickAbsolute = Absolute;
 					}
 				}
 				Expect(bFound, TEXT("경량 실드 칸의 클릭 영역을 찾음"));
@@ -227,6 +216,14 @@ namespace ValorMatchFlowTool
 
 			case EStep::ClickShield:
 				AmmoBeforeClick = Combat->GetEquippedWeapon() ? Combat->GetEquippedWeapon()->GetCurrentMagazineAmmo() : -1;
+				if (ShieldClickAbsolute.IsSet())
+				{
+					// 위젯 상점: Slate로 버튼을 누른다(컨트롤러 마우스 키는 버튼까지 가지 않는다).
+					ValorWidgetTool::ClickAbsolute(ShieldClickAbsolute.GetValue());
+					Step = EStep::AfterClick;
+					Wait(0.4);
+					return false;
+				}
 				Controller->InputKey(FInputKeyParams(EKeys::LeftMouseButton, IE_Pressed, 1.0, false));
 				Step = EStep::ReleaseClick;
 				Wait(0.1);
@@ -402,6 +399,8 @@ namespace ValorMatchFlowTool
 		FString OutputDirectory;
 		EStep Step = EStep::WaitRound1Buy;
 		int32 AmmoBeforeClick = -1;
+		// 위젯 상점이면 실드 칸 버튼의 Slate 좌표.
+		TOptional<FVector2D> ShieldClickAbsolute;
 		TWeakObjectPtr<AValorSpawnBarrier> Barrier;
 		FVector BarrierStart = FVector::ZeroVector;
 		FVector BarrierForward = FVector::ForwardVector;

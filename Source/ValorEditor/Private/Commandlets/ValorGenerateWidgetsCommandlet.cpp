@@ -15,6 +15,7 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ProgressBar.h"
+#include "Components/Slider.h"
 #include "Components/SizeBox.h"
 #include "Components/Spacer.h"
 #include "Components/TextBlock.h"
@@ -25,6 +26,8 @@
 #include "Misc/PackageName.h"
 #include "UI/ValorHUDWidget.h"
 #include "UI/ValorMainMenuWidget.h"
+#include "UI/ValorMenuWidgets.h"
+#include "UI/ValorSettingsWidgets.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 #include "WidgetBlueprint.h"
@@ -396,6 +399,401 @@ namespace ValorWidgetGen
 		FBuilder::Place(Root, B.Sized(StatusPlate, 760.0f, 0.0f, TEXT("StatusPanel")), FVector2D(0.5, 1.0), FVector2D(140.0, -140.0));
 	}
 
+	// === 창 위젯(상점·점수판·요원 선택·설정)이 같이 쓰는 도우미 ===
+
+	// 색을 C++이 곱하는 버튼(상태에 따라 색이 바뀐다). 판 그림은 흰색이고, 마우스를 올리면 밝아진다.
+	UButton* TintButton(FBuilder& B, const TCHAR* Name, UWidget* Content, float Radius, const FMargin& Padding, EHorizontalAlignment Align, EVerticalAlignment VAlign = VAlign_Center)
+	{
+		UButton* Result = B.Make<UButton>(Name);
+		FButtonStyle Style = Result->GetStyle();
+		Style.SetNormal(FSlateRoundedBoxBrush(FLinearColor::White, Radius));
+		Style.SetHovered(FSlateRoundedBoxBrush(FLinearColor(1.8f, 1.8f, 1.8f, 1.0f), Radius));
+		Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor(0.7f, 0.7f, 0.7f, 1.0f), Radius));
+		Style.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(1.0f, 1.0f, 1.0f, 0.55f), Radius));
+		Style.SetNormalPadding(FMargin(0.0f));
+		Style.SetPressedPadding(FMargin(0.0f));
+		Result->SetStyle(Style);
+		Result->SetBackgroundColor(Panel);
+		// 포커스를 가져가지 않는다: 키보드 입력은 계속 게임(컨트롤러)으로 간다(키 바꾸기·Esc).
+		if (const FBoolProperty* Focusable = FindFProperty<FBoolProperty>(UButton::StaticClass(), TEXT("IsFocusable")))
+		{
+			Focusable->SetPropertyValue_InContainer(Result, false);
+		}
+		UButtonSlot* ContentSlot = CastChecked<UButtonSlot>(Result->AddChild(Content));
+		ContentSlot->SetPadding(Padding);
+		ContentSlot->SetHorizontalAlignment(Align);
+		ContentSlot->SetVerticalAlignment(VAlign);
+		return Result;
+	}
+
+	// 줄 사이 간격: 줄 위젯의 맨 바깥에 둔다(C++이 칸에 넣을 때 간격을 주지 않는다).
+	UOverlay* Spaced(FBuilder& B, UWidget* Content, const FMargin& Padding)
+	{
+		UOverlay* Root = B.Make<UOverlay>();
+		FBuilder::Layer(Root, Content, Padding);
+		return Root;
+	}
+
+	UImage* Backdrop(FBuilder& B, float Alpha)
+	{
+		UImage* Image = B.Make<UImage>(TEXT("BackdropImage"));
+		Image->SetColorAndOpacity(FLinearColor(Ink.R, Ink.G, Ink.B, Alpha));
+		Image->SetVisibility(ESlateVisibility::HitTestInvisible);
+		return Image;
+	}
+
+	UTextBlock* Centered(UTextBlock* Block)
+	{
+		Block->SetJustification(ETextJustify::Center);
+		return Block;
+	}
+
+	const FLinearColor Gold(1.0f, 0.78f, 0.25f, 1.0f);
+
+	void BuildMenuButton(FBuilder& B)
+	{
+		UOverlay* Content = B.Make<UOverlay>();
+		UImage* Swatch = B.Make<UImage>(TEXT("SwatchImage"));
+		Swatch->SetVisibility(ESlateVisibility::Collapsed);
+		FBuilder::Layer(Content, Swatch);
+		FBuilder::Layer(Content, Centered(B.Text(TEXT("LabelText"), TEXT("BUTTON"), 11, Paper)), FMargin(12.0f, 3.0f), HAlign_Center, VAlign_Center);
+		UButton* Button = TintButton(B, TEXT("ActionButton"), Content, 5.0f, FMargin(0.0f), HAlign_Fill, VAlign_Fill);
+		USizeBox* Size = B.Sized(Button, 0.0f, 0.0f);
+		Size->SetMinDesiredHeight(26.0f);
+		Size->SetMinDesiredWidth(26.0f);
+		B.Tree->RootWidget = Size;
+	}
+
+	// 색 견본: 안쪽 색 칸 + 바깥 판(고르면 판이 밝은 색이 되어 테두리처럼 보인다).
+	void BuildSwatchButton(FBuilder& B)
+	{
+		UImage* Swatch = B.Make<UImage>(TEXT("SwatchImage"));
+		UButton* Button = TintButton(B, TEXT("ActionButton"), Swatch, 4.0f, FMargin(3.0f), HAlign_Fill, VAlign_Fill);
+		B.Tree->RootWidget = B.Sized(Button, 21.0f, 21.0f);
+	}
+
+	void BuildShopItem(FBuilder& B)
+	{
+		UHorizontalBox* Bottom = B.Make<UHorizontalBox>();
+		FBuilder::Row(Bottom, B.Sized(B.Box(TEXT("OwnedMark"), Amber, 2.0f, FMargin(0.0f)), 18.0f, 4.0f));
+		FBuilder::Row(Bottom, B.Make<USpacer>(), FMargin(0.0f), VAlign_Center, true);
+		FBuilder::Row(Bottom, B.Text(TEXT("CostText"), TEXT("2900"), 13, Amber));
+		UVerticalBox* Column = B.Make<UVerticalBox>();
+		UTextBlock* ItemName = B.Text(TEXT("NameText"), TEXT("WEAPON"), 13, Paper);
+		ItemName->SetClipping(EWidgetClipping::ClipToBounds);
+		FBuilder::Column(Column, ItemName);
+		FBuilder::Column(Column, Bottom, FMargin(0.0f, 8.0f, 0.0f, 0.0f));
+		UButton* Button = TintButton(B, TEXT("ItemButton"), Column, 8.0f, FMargin(12.0f, 9.0f), HAlign_Fill, VAlign_Center);
+		B.Tree->RootWidget = Spaced(B, B.Sized(Button, 196.0f, 66.0f), FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+	}
+
+	void BuildShopColumn(FBuilder& B, UClass* ItemClass)
+	{
+		UVerticalBox* Column = B.Make<UVerticalBox>();
+		FBuilder::Column(Column, B.Outlined(TEXT("TitleText"), TEXT("RIFLES"), 12, Paper));
+		FBuilder::Column(Column, B.Sized(B.Box(nullptr, Amber, 1.0f, FMargin(0.0f)), 28.0f, 3.0f), FMargin(0.0f, 4.0f, 0.0f, 10.0f), HAlign_Left);
+		FBuilder::Column(Column, B.Make<UVerticalBox>(TEXT("ItemsBox")));
+		B.Tree->RootWidget = Spaced(B, Column, FMargin(6.0f, 0.0f));
+		(void)ItemClass;
+	}
+
+	void BuildShop(FBuilder& B)
+	{
+		UCanvasPanel* Root = B.Make<UCanvasPanel>(TEXT("Root"));
+		B.Tree->RootWidget = Root;
+		FBuilder::Stretch(Root, Backdrop(B, 0.62f));
+
+		UHorizontalBox* Credits = B.Make<UHorizontalBox>();
+		FBuilder::Row(Credits, B.Text(nullptr, TEXT("CREDITS"), 12, Paper));
+		FBuilder::Row(Credits, B.Text(TEXT("CreditsText"), TEXT("4200"), 22, Amber), FMargin(10.0f, 0.0f, 28.0f, 0.0f));
+		FBuilder::Row(Credits, B.Text(nullptr, TEXT("BUY PHASE"), 12, Paper));
+		FBuilder::Row(Credits, B.Text(TEXT("TimerText"), TEXT("0:25"), 22, Paper), FMargin(10.0f, 0.0f, 0.0f, 0.0f));
+		UVerticalBox* Header = B.Make<UVerticalBox>();
+		FBuilder::Column(Header, Credits, FMargin(0.0f), HAlign_Center);
+		FBuilder::Column(Header, B.Text(TEXT("HintText"), TEXT("CLICK TO BUY"), 11, Dim, false), FMargin(0.0f, 4.0f, 0.0f, 0.0f), HAlign_Center);
+		UBorder* HeaderPlate = B.Box(nullptr, Panel, 12.0f, FMargin(26.0f, 10.0f));
+		HeaderPlate->AddChild(Header);
+		FBuilder::Place(Root, HeaderPlate, FVector2D(0.5, 0.0), FVector2D(0.0, 112.0));
+
+		FBuilder::Place(Root, B.Make<UHorizontalBox>(TEXT("ColumnsBox")), FVector2D(0.5, 0.0), FVector2D(0.0, 200.0));
+	}
+
+	// 점수판 열 너비(머리줄과 줄이 같은 값을 쓴다).
+	const float ScoreNameWidth = 330.0f;
+	const float ScoreColumns[] = {86.0f, 86.0f, 70.0f, 46.0f, 46.0f, 46.0f};
+
+	void BuildScoreboardRow(FBuilder& B)
+	{
+		UHorizontalBox* NameLine = B.Make<UHorizontalBox>();
+		FBuilder::Row(NameLine, B.Text(TEXT("NameText"), TEXT("Player"), 13, Paper));
+		FBuilder::Row(NameLine, B.Text(TEXT("AgentText"), TEXT("Agent"), 11, Dim, false), FMargin(10.0f, 0.0f, 0.0f, 0.0f));
+		FBuilder::Row(NameLine, B.Text(TEXT("TagText"), TEXT("MVP"), 11, Gold), FMargin(10.0f, 0.0f, 0.0f, 0.0f));
+		UHorizontalBox* Line = B.Make<UHorizontalBox>();
+		FBuilder::Row(Line, B.Sized(NameLine, ScoreNameWidth, 0.0f));
+		const TCHAR* const Names[] = {TEXT("UltimateText"), TEXT("CreditsText"), TEXT("ScoreText"), TEXT("KillsText"), TEXT("DeathsText"), TEXT("AssistsText")};
+		const TCHAR* const Samples[] = {TEXT("3/7"), TEXT("2400"), TEXT("212"), TEXT("12"), TEXT("8"), TEXT("4")};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Names); ++Index)
+		{
+			FBuilder::Row(Line, B.Sized(Centered(B.Text(Names[Index], Samples[Index], 13, Paper, Index >= 2 ? true : false)), ScoreColumns[Index], 0.0f));
+		}
+		UBorder* Background = B.Box(TEXT("RowBackground"), FLinearColor(0.1f, 0.32f, 0.3f, 0.55f), 5.0f, FMargin(12.0f, 5.0f));
+		Background->AddChild(Line);
+		B.Tree->RootWidget = Spaced(B, Background, FMargin(0.0f, 0.0f, 0.0f, 3.0f));
+	}
+
+	void BuildRoundCell(FBuilder& B)
+	{
+		UBorder* Cell = B.Box(TEXT("CellBackground"), FLinearColor(0.1f, 0.5f, 0.45f, 0.85f), 3.0f, FMargin(0.0f));
+		Cell->SetHorizontalAlignment(HAlign_Center);
+		Cell->SetVerticalAlignment(VAlign_Center);
+		Cell->AddChild(B.Text(TEXT("ReasonText"), TEXT("E"), 10, FLinearColor::White));
+		B.Tree->RootWidget = B.Sized(Cell, 20.0f, 20.0f);
+	}
+
+	void BuildScoreboard(FBuilder& B)
+	{
+		UCanvasPanel* Root = B.Make<UCanvasPanel>(TEXT("Root"));
+		B.Tree->RootWidget = Root;
+
+		// 머리: 제목 · 라운드 / 오른쪽 점수.
+		UHorizontalBox* Scores = B.Make<UHorizontalBox>();
+		FBuilder::Row(Scores, B.Text(TEXT("AllyScoreText"), TEXT("7"), 26, Ally));
+		FBuilder::Row(Scores, B.Text(nullptr, TEXT(":"), 18, Dim), FMargin(10.0f, 0.0f));
+		FBuilder::Row(Scores, B.Text(TEXT("EnemyScoreText"), TEXT("5"), 26, Enemy));
+		UHorizontalBox* Head = B.Make<UHorizontalBox>();
+		FBuilder::Row(Head, B.Text(nullptr, TEXT("SCOREBOARD"), 20, Paper));
+		FBuilder::Row(Head, B.Text(TEXT("RoundText"), TEXT("ROUND 13"), 12, Dim), FMargin(16.0f, 4.0f, 0.0f, 0.0f));
+		FBuilder::Row(Head, B.Make<USpacer>(), FMargin(0.0f), VAlign_Center, true);
+		FBuilder::Row(Head, Scores);
+
+		UVerticalBox* Rounds = B.Make<UVerticalBox>(TEXT("RoundsGroup"));
+		FBuilder::Column(Rounds, B.Make<UHorizontalBox>(TEXT("HistoryBox")), FMargin(0.0f, 10.0f, 0.0f, 0.0f), HAlign_Center);
+
+		// 열 이름.
+		UHorizontalBox* Columns = B.Make<UHorizontalBox>();
+		FBuilder::Row(Columns, B.Sized(B.Text(nullptr, TEXT("PLAYER"), 10, Dim), ScoreNameWidth, 0.0f));
+		const TCHAR* const Labels[] = {TEXT("ULT"), TEXT("CREDITS"), nullptr, TEXT("K"), TEXT("D"), TEXT("A")};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Labels); ++Index)
+		{
+			UTextBlock* Label = Labels[Index] ? B.Text(nullptr, Labels[Index], 10, Dim) : B.Text(TEXT("ScoreLabelText"), TEXT("ACS"), 10, Dim);
+			FBuilder::Row(Columns, B.Sized(Centered(Label), ScoreColumns[Index], 0.0f));
+		}
+
+		UVerticalBox* EnemyBox = B.Make<UVerticalBox>(TEXT("EnemySection"));
+		FBuilder::Column(EnemyBox, B.Text(TEXT("EnemyTitleText"), TEXT("ENEMY TEAM"), 12, Enemy), FMargin(0.0f, 14.0f, 0.0f, 6.0f));
+		FBuilder::Column(EnemyBox, B.Make<UVerticalBox>(TEXT("EnemyRowsBox")));
+
+		UVerticalBox* Body = B.Make<UVerticalBox>();
+		FBuilder::Column(Body, Head);
+		FBuilder::Column(Body, Rounds);
+		FBuilder::Column(Body, Spaced(B, Columns, FMargin(12.0f, 0.0f)), FMargin(0.0f, 16.0f, 0.0f, 4.0f));
+		FBuilder::Column(Body, B.Text(TEXT("AllyTitleText"), TEXT("MY TEAM"), 12, Ally), FMargin(0.0f, 4.0f, 0.0f, 6.0f));
+		FBuilder::Column(Body, B.Make<UVerticalBox>(TEXT("AllyRowsBox")));
+		FBuilder::Column(Body, EnemyBox);
+
+		UBorder* Plate = B.Box(nullptr, FLinearColor(Ink.R, Ink.G, Ink.B, 0.88f), 14.0f, FMargin(24.0f, 18.0f));
+		Plate->AddChild(Body);
+		FBuilder::Place(Root, Plate, FVector2D(0.5, 0.0), FVector2D(0.0, 110.0));
+	}
+
+	void BuildAgentCard(FBuilder& B)
+	{
+		UVerticalBox* Names = B.Make<UVerticalBox>();
+		FBuilder::Column(Names, B.Text(TEXT("NameText"), TEXT("AGENT"), 20, Paper));
+		FBuilder::Column(Names, B.Text(TEXT("RoleText"), TEXT("ROLE"), 11, Amber));
+		UHorizontalBox* Head = B.Make<UHorizontalBox>();
+		UImage* Portrait = B.Make<UImage>(TEXT("PortraitImage"));
+		Portrait->SetDesiredSizeOverride(FVector2D(48.0f, 48.0f));
+		FBuilder::Row(Head, Portrait, FMargin(0.0f, 0.0f, 10.0f, 0.0f));
+		FBuilder::Row(Head, Names);
+		UTextBlock* Abilities = B.Text(TEXT("AbilitiesText"), TEXT("C  ABILITY\nQ  ABILITY\nE  ABILITY\nX  ABILITY"), 12, Paper, false);
+		Abilities->SetLineHeightPercentage(1.15f);
+		UTextBlock* Status = B.Text(TEXT("StatusText"), TEXT("SELECTED"), 12, Amber);
+		UVerticalBox* Column = B.Make<UVerticalBox>();
+		FBuilder::Column(Column, B.Sized(B.Box(TEXT("ColorBar"), Amber, 2.0f, FMargin(0.0f)), 0.0f, 4.0f), FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+		FBuilder::Column(Column, Head);
+		FBuilder::Column(Column, Abilities, FMargin(0.0f, 14.0f, 0.0f, 0.0f));
+		UVerticalBoxSlot* Fill = Column->AddChildToVerticalBox(B.Make<USpacer>());
+		Fill->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		FBuilder::Column(Column, Status, FMargin(0.0f), HAlign_Right);
+		UButton* Button = TintButton(B, TEXT("CardButton"), Column, 12.0f, FMargin(14.0f, 12.0f), HAlign_Fill, VAlign_Fill);
+		B.Tree->RootWidget = Spaced(B, B.Sized(Button, 230.0f, 260.0f), FMargin(7.0f, 0.0f));
+	}
+
+	void BuildAgentTeamRow(FBuilder& B)
+	{
+		UHorizontalBox* Line = B.Make<UHorizontalBox>();
+		FBuilder::Row(Line, B.Sized(B.Outlined(TEXT("NameText"), TEXT("Player"), 14, Paper), 240.0f, 0.0f));
+		FBuilder::Row(Line, B.Sized(B.Outlined(TEXT("AgentText"), TEXT("Agent"), 14, Paper), 170.0f, 0.0f));
+		FBuilder::Row(Line, B.Outlined(TEXT("StatusText"), TEXT("LOCKED"), 12, Amber));
+		B.Tree->RootWidget = Spaced(B, Line, FMargin(0.0f, 0.0f, 0.0f, 5.0f));
+	}
+
+	void BuildAgentSelect(FBuilder& B, UClass* ButtonClass)
+	{
+		UCanvasPanel* Root = B.Make<UCanvasPanel>(TEXT("Root"));
+		B.Tree->RootWidget = Root;
+		FBuilder::Stretch(Root, Backdrop(B, 0.82f));
+
+		UVerticalBox* Title = B.Make<UVerticalBox>();
+		FBuilder::Column(Title, B.Text(nullptr, TEXT("SELECT AGENT"), 30, Paper), FMargin(0.0f), HAlign_Center);
+		FBuilder::Column(Title, B.Sized(B.Box(nullptr, Amber, 2.0f, FMargin(0.0f)), 72.0f, 4.0f), FMargin(0.0f, 4.0f, 0.0f, 8.0f), HAlign_Center);
+		FBuilder::Column(Title, B.Text(TEXT("TimerText"), TEXT("0:30"), 22, Amber), FMargin(0.0f), HAlign_Center);
+		FBuilder::Place(Root, Title, FVector2D(0.5, 0.0), FVector2D(0.0, 80.0));
+
+		FBuilder::Place(Root, B.Make<UHorizontalBox>(TEXT("CardsBox")), FVector2D(0.5, 0.0), FVector2D(0.0, 220.0));
+		FBuilder::Place(Root, B.Sized(B.Make<UUserWidget>(TEXT("LockInButton"), ButtonClass), 280.0f, 58.0f), FVector2D(0.5, 0.0), FVector2D(0.0, 512.0));
+
+		UVerticalBox* Team = B.Make<UVerticalBox>();
+		FBuilder::Column(Team, B.Text(nullptr, TEXT("YOUR TEAM"), 11, Dim), FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+		FBuilder::Column(Team, B.Make<UVerticalBox>(TEXT("TeamBox")));
+		FBuilder::Place(Root, Team, FVector2D(0.5, 0.0), FVector2D(0.0, 600.0));
+	}
+
+	void BuildSettingsRow(FBuilder& B, UClass* ButtonClass)
+	{
+		auto SmallButton = [&B, ButtonClass](const TCHAR* Name) { return B.Sized(B.Make<UUserWidget>(Name, ButtonClass), 26.0f, 26.0f); };
+
+		UVerticalBox* Header = B.Make<UVerticalBox>(TEXT("HeaderGroup"));
+		FBuilder::Column(Header, B.Text(TEXT("HeaderText"), TEXT("HEADER"), 12, Amber), FMargin(0.0f, 8.0f, 0.0f, 3.0f));
+		FBuilder::Column(Header, B.Sized(B.Box(nullptr, FLinearColor(Amber.R, Amber.G, Amber.B, 0.35f), 0.0f, FMargin(0.0f)), 0.0f, 1.0f));
+
+		UHorizontalBox* Float = B.Make<UHorizontalBox>(TEXT("FloatGroup"));
+		FBuilder::Row(Float, SmallButton(TEXT("FloatMinusButton")));
+		USlider* Slider = B.Make<USlider>(TEXT("ValueSlider"));
+		FSliderStyle SliderStyle = Slider->GetWidgetStyle();
+		SliderStyle.SetNormalBarImage(FSlateRoundedBoxBrush(FLinearColor(0.25f, 0.26f, 0.3f, 1.0f), 3.0f));
+		SliderStyle.SetHoveredBarImage(FSlateRoundedBoxBrush(FLinearColor(0.32f, 0.33f, 0.38f, 1.0f), 3.0f));
+		SliderStyle.SetNormalThumbImage(FSlateRoundedBoxBrush(Amber, 3.0f, FVector2f(8.0f, 18.0f)));
+		SliderStyle.SetHoveredThumbImage(FSlateRoundedBoxBrush(FLinearColor(1.0f, 0.6f, 0.14f, 1.0f), 3.0f, FVector2f(8.0f, 18.0f)));
+		SliderStyle.SetBarThickness(5.0f);
+		Slider->SetWidgetStyle(SliderStyle);
+		Slider->IsFocusable = false;
+		Slider->SetValue(0.5f);
+		FBuilder::Row(Float, Slider, FMargin(8.0f, 0.0f), VAlign_Center, true);
+		FBuilder::Row(Float, SmallButton(TEXT("FloatPlusButton")));
+		UTextBlock* Value = B.Text(TEXT("FloatValueText"), TEXT("0.50"), 12, Paper);
+		Value->SetJustification(ETextJustify::Right);
+		FBuilder::Row(Float, B.Sized(Value, 58.0f, 0.0f));
+
+		UHorizontalBox* Choice = B.Make<UHorizontalBox>(TEXT("ChoiceGroup"));
+		FBuilder::Row(Choice, SmallButton(TEXT("ChoiceMinusButton")));
+		FBuilder::Row(Choice, Centered(B.Text(TEXT("ChoiceValueText"), TEXT("HIGH"), 12, Paper)), FMargin(6.0f, 0.0f), VAlign_Center, true);
+		FBuilder::Row(Choice, SmallButton(TEXT("ChoicePlusButton")));
+
+		UHorizontalBox* Buttons = B.Make<UHorizontalBox>();
+		FBuilder::Row(Buttons, B.Make<UHorizontalBox>(TEXT("ButtonsBox")), FMargin(0.0f), VAlign_Center, true);
+		FBuilder::Row(Buttons, B.Text(TEXT("ColorValueText"), TEXT("#FFFFFF"), 10, Dim, false), FMargin(8.0f, 0.0f, 0.0f, 0.0f));
+
+		UOverlay* Controls = B.Make<UOverlay>();
+		FBuilder::Layer(Controls, Float, FMargin(0.0f), HAlign_Fill, VAlign_Center);
+		FBuilder::Layer(Controls, Choice, FMargin(0.0f), HAlign_Fill, VAlign_Center);
+		FBuilder::Layer(Controls, Buttons, FMargin(0.0f), HAlign_Fill, VAlign_Center);
+
+		UHorizontalBox* Item = B.Make<UHorizontalBox>(TEXT("ItemGroup"));
+		FBuilder::Row(Item, B.Text(TEXT("LabelText"), TEXT("ITEM"), 11, Paper), FMargin(4.0f, 0.0f, 10.0f, 0.0f), VAlign_Center, true);
+		FBuilder::Row(Item, B.Sized(Controls, 252.0f, 0.0f));
+
+		UOverlay* Root = B.Make<UOverlay>();
+		FBuilder::Layer(Root, Header, FMargin(0.0f), HAlign_Fill, VAlign_Bottom);
+		FBuilder::Layer(Root, Item, FMargin(0.0f), HAlign_Fill, VAlign_Center);
+		B.Tree->RootWidget = B.Sized(Root, 0.0f, 34.0f);
+	}
+
+	void BuildSettingsColumn(FBuilder& B)
+	{
+		B.Tree->RootWidget = B.Make<UVerticalBox>(TEXT("RowsBox"));
+	}
+
+	void BuildSettingsPlayerRow(FBuilder& B, UClass* ButtonClass)
+	{
+		UHorizontalBox* Line = B.Make<UHorizontalBox>();
+		FBuilder::Row(Line, B.Sized(B.Text(TEXT("NameText"), TEXT("Player"), 13, Paper), 360.0f, 0.0f));
+		FBuilder::Row(Line, B.Sized(B.Text(TEXT("TeamText"), TEXT("ALLY"), 12, Paper), 180.0f, 0.0f));
+		FBuilder::Row(Line, B.Sized(B.Make<UUserWidget>(TEXT("ChatButton"), ButtonClass), 200.0f, 28.0f), FMargin(0.0f, 0.0f, 16.0f, 0.0f));
+		FBuilder::Row(Line, B.Sized(B.Make<UUserWidget>(TEXT("PingButton"), ButtonClass), 200.0f, 28.0f));
+		B.Tree->RootWidget = Spaced(B, Line, FMargin(0.0f, 0.0f, 0.0f, 6.0f));
+	}
+
+	void BuildCrosshairPreview(FBuilder& B)
+	{
+		// 그림은 C++(NativePaint)이 그린다. 칸 크기만 차지한다.
+		B.Tree->RootWidget = B.Make<USpacer>();
+	}
+
+	void BuildSettings(FBuilder& B, UClass* PreviewClass)
+	{
+		UCanvasPanel* Root = B.Make<UCanvasPanel>(TEXT("Root"));
+		B.Tree->RootWidget = Root;
+		FBuilder::Stretch(Root, Backdrop(B, 0.6f));
+
+		UHorizontalBox* Title = B.Make<UHorizontalBox>();
+		FBuilder::Row(Title, B.Text(TEXT("TitleText"), TEXT("SETTINGS"), 24, Paper));
+		FBuilder::Row(Title, B.Sized(B.Box(nullptr, Amber, 2.0f, FMargin(0.0f)), 40.0f, 4.0f), FMargin(14.0f, 6.0f, 0.0f, 0.0f));
+
+		UHorizontalBox* TabLine = B.Make<UHorizontalBox>();
+		FBuilder::Row(TabLine, B.Make<UHorizontalBox>(TEXT("TabsBox")));
+		FBuilder::Row(TabLine, B.Make<USpacer>(), FMargin(0.0f), VAlign_Center, true);
+		FBuilder::Row(TabLine, B.Make<UHorizontalBox>(TEXT("TopButtonsBox")));
+
+		// 조준선 미리보기: 어두운 칸 / 밝은 칸, 왼쪽 위에 칸 고르기.
+		auto PreviewHalf = [&B, PreviewClass](const TCHAR* Name, const FLinearColor& Color)
+		{
+			UOverlay* Half = B.Make<UOverlay>();
+			FBuilder::Layer(Half, B.Box(nullptr, Color, 8.0f, FMargin(0.0f)));
+			FBuilder::Layer(Half, B.Make<UUserWidget>(Name, PreviewClass));
+			return Half;
+		};
+		UHorizontalBox* Previews = B.Make<UHorizontalBox>();
+		FBuilder::Row(Previews, PreviewHalf(TEXT("DarkPreview"), FLinearColor(0.02f, 0.022f, 0.03f, 1.0f)), FMargin(0.0f, 0.0f, 4.0f, 0.0f), VAlign_Fill, true);
+		FBuilder::Row(Previews, PreviewHalf(TEXT("LightPreview"), FLinearColor(0.55f, 0.57f, 0.6f, 1.0f)), FMargin(4.0f, 0.0f, 0.0f, 0.0f), VAlign_Fill, true);
+		UOverlay* PreviewArea = B.Make<UOverlay>();
+		FBuilder::Layer(PreviewArea, Previews);
+		FBuilder::Layer(PreviewArea, B.Make<UHorizontalBox>(TEXT("ProfilesBox")), FMargin(8.0f), HAlign_Left, VAlign_Top);
+		UVerticalBox* Crosshair = B.Make<UVerticalBox>(TEXT("CrosshairGroup"));
+		FBuilder::Column(Crosshair, B.Sized(PreviewArea, 0.0f, 112.0f));
+
+		UHorizontalBox* PlayerHead = B.Make<UHorizontalBox>();
+		const TPair<const TCHAR*, float> Heads[] = {{TEXT("PLAYER"), 360.0f}, {TEXT("TEAM"), 180.0f}, {TEXT("CHAT"), 216.0f}, {TEXT("PINGS"), 200.0f}};
+		for (const TPair<const TCHAR*, float>& Head : Heads)
+		{
+			FBuilder::Row(PlayerHead, B.Sized(B.Text(nullptr, Head.Key, 10, Dim), Head.Value, 0.0f));
+		}
+		UVerticalBox* Players = B.Make<UVerticalBox>(TEXT("PlayersGroup"));
+		FBuilder::Column(Players, PlayerHead, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+		FBuilder::Column(Players, B.Text(TEXT("NoPlayersText"), TEXT("NO OTHER PLAYERS"), 12, Paper));
+		FBuilder::Column(Players, B.Make<UVerticalBox>(TEXT("PlayersBox")));
+
+		UTextBlock* Hint = B.Text(TEXT("HintText"), TEXT("HINT"), 11, Dim, false);
+		Hint->SetAutoWrapText(true);
+		UTextBlock* Footer = Centered(B.Text(TEXT("FooterText"), TEXT("CHANGES SAVE AUTOMATICALLY"), 10, Dim, false));
+
+		UVerticalBox* Body = B.Make<UVerticalBox>();
+		FBuilder::Column(Body, Title);
+		FBuilder::Column(Body, TabLine, FMargin(0.0f, 14.0f, 0.0f, 0.0f));
+		FBuilder::Column(Body, Crosshair, FMargin(0.0f, 16.0f, 0.0f, 0.0f));
+		FBuilder::Column(Body, B.Make<UHorizontalBox>(TEXT("ColumnsBox")), FMargin(0.0f, 12.0f, 0.0f, 0.0f));
+		FBuilder::Column(Body, Players, FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+		FBuilder::Column(Body, B.Make<UHorizontalBox>(TEXT("CodeButtonsBox")), FMargin(0.0f, 12.0f, 0.0f, 0.0f), HAlign_Left);
+		FBuilder::Column(Body, Hint, FMargin(0.0f, 12.0f, 0.0f, 0.0f));
+		UVerticalBoxSlot* Fill = Body->AddChildToVerticalBox(B.Make<USpacer>());
+		Fill->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		FBuilder::Column(Body, Footer, FMargin(0.0f, 8.0f, 0.0f, 0.0f));
+
+		UBorder* Plate = B.Box(nullptr, FLinearColor(Ink.R, Ink.G, Ink.B, 0.97f), 16.0f, FMargin(28.0f, 22.0f));
+		Plate->AddChild(Body);
+		UCanvasPanelSlot* PlateSlot = FBuilder::Place(Root, B.Sized(Plate, 1320.0f, 700.0f), FVector2D(0.5, 0.5), FVector2D(0.0, 0.0));
+		PlateSlot->SetAutoSize(true);
+	}
+
+	// 클래스 기본값의 ...Class 칸을 채운다(protected라 리플렉션으로 넣는다).
+	void SetClassDefault(UObject* Defaults, const TCHAR* PropertyName, UClass* Value)
+	{
+		const FClassProperty* Property = FindFProperty<FClassProperty>(Defaults->GetClass(), PropertyName);
+		check(Property);
+		Property->SetObjectPropertyValue_InContainer(Defaults, Value);
+	}
+
 	bool Save(UWidgetBlueprint* Blueprint)
 	{
 		UPackage* Package = Blueprint->GetOutermost();
@@ -482,5 +880,65 @@ int32 UValorGenerateWidgetsCommandlet::Main(const FString& Params)
 			Property->SetObjectPropertyValue_InContainer(Defaults, KillFeedRow);
 		});
 	Generate(TEXT("WBP_ValorMainMenu"), UValorMainMenuWidget::StaticClass(), BuildMainMenu, NoDefaults);
+
+	// 상점·점수판·요원 선택·설정 창(Docs/UI.md 1절). 줄·칸 위젯을 먼저 만들고 창의 ...Class에 넣는다.
+	UClass* MenuButton = Generate(TEXT("WBP_ValorMenuButton"), UValorMenuButtonWidget::StaticClass(), BuildMenuButton, NoDefaults);
+	UClass* SwatchButton = Generate(TEXT("WBP_ValorSwatchButton"), UValorMenuButtonWidget::StaticClass(), BuildSwatchButton, NoDefaults);
+	UClass* ShopItem = Generate(TEXT("WBP_ValorShopItem"), UValorShopItemWidget::StaticClass(), BuildShopItem, NoDefaults);
+	UClass* ScoreRow = Generate(TEXT("WBP_ValorScoreboardRow"), UValorScoreboardRowWidget::StaticClass(), BuildScoreboardRow, NoDefaults);
+	UClass* RoundCell = Generate(TEXT("WBP_ValorRoundCell"), UValorRoundCellWidget::StaticClass(), BuildRoundCell, NoDefaults);
+	UClass* AgentCard = Generate(TEXT("WBP_ValorAgentCard"), UValorAgentCardWidget::StaticClass(), BuildAgentCard, NoDefaults);
+	UClass* TeamRow = Generate(TEXT("WBP_ValorAgentTeamRow"), UValorAgentTeamRowWidget::StaticClass(), BuildAgentTeamRow, NoDefaults);
+	UClass* Preview = Generate(TEXT("WBP_ValorCrosshairPreview"), UValorCrosshairPreviewWidget::StaticClass(), BuildCrosshairPreview, NoDefaults);
+	if (!MenuButton || !SwatchButton || !ShopItem || !ScoreRow || !RoundCell || !AgentCard || !TeamRow || !Preview)
+	{
+		return 1;
+	}
+	UClass* ShopColumn = Generate(TEXT("WBP_ValorShopColumn"), UValorShopColumnWidget::StaticClass(),
+		[&](FBuilder& Builder) { BuildShopColumn(Builder, ShopItem); },
+		[&](UObject* Defaults) { SetClassDefault(Defaults, TEXT("ItemClass"), ShopItem); });
+	UClass* SettingsRow = Generate(TEXT("WBP_ValorSettingsRow"), UValorSettingsRowWidget::StaticClass(),
+		[&](FBuilder& Builder) { BuildSettingsRow(Builder, MenuButton); },
+		[&](UObject* Defaults)
+		{
+			SetClassDefault(Defaults, TEXT("ButtonClass"), MenuButton);
+			SetClassDefault(Defaults, TEXT("SwatchClass"), SwatchButton);
+		});
+	UClass* PlayerRow = Generate(TEXT("WBP_ValorSettingsPlayerRow"), UValorSettingsPlayerRowWidget::StaticClass(),
+		[&](FBuilder& Builder) { BuildSettingsPlayerRow(Builder, MenuButton); }, NoDefaults);
+	if (!ShopColumn || !SettingsRow || !PlayerRow)
+	{
+		return 1;
+	}
+	UClass* SettingsColumn = Generate(TEXT("WBP_ValorSettingsColumn"), UValorSettingsColumnWidget::StaticClass(), BuildSettingsColumn,
+		[&](UObject* Defaults) { SetClassDefault(Defaults, TEXT("RowClass"), SettingsRow); });
+	if (!SettingsColumn)
+	{
+		return 1;
+	}
+
+	Generate(TEXT("WBP_ValorShop"), UValorShopWidget::StaticClass(), BuildShop,
+		[&](UObject* Defaults) { SetClassDefault(Defaults, TEXT("ColumnClass"), ShopColumn); });
+	Generate(TEXT("WBP_ValorScoreboard"), UValorScoreboardWidget::StaticClass(), BuildScoreboard,
+		[&](UObject* Defaults)
+		{
+			SetClassDefault(Defaults, TEXT("RowClass"), ScoreRow);
+			SetClassDefault(Defaults, TEXT("RoundCellClass"), RoundCell);
+		});
+	Generate(TEXT("WBP_ValorAgentSelect"), UValorAgentSelectWidget::StaticClass(),
+		[&](FBuilder& Builder) { BuildAgentSelect(Builder, MenuButton); },
+		[&](UObject* Defaults)
+		{
+			SetClassDefault(Defaults, TEXT("CardClass"), AgentCard);
+			SetClassDefault(Defaults, TEXT("TeamRowClass"), TeamRow);
+		});
+	Generate(TEXT("WBP_ValorSettings"), UValorSettingsWidget::StaticClass(),
+		[&](FBuilder& Builder) { BuildSettings(Builder, Preview); },
+		[&](UObject* Defaults)
+		{
+			SetClassDefault(Defaults, TEXT("ButtonClass"), MenuButton);
+			SetClassDefault(Defaults, TEXT("ColumnClass"), SettingsColumn);
+			SetClassDefault(Defaults, TEXT("PlayerRowClass"), PlayerRow);
+		});
 	return bOk ? 0 : 1;
 }

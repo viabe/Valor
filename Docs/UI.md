@@ -9,8 +9,15 @@
 | `WBP_ValorAbilitySlot` | `UValorAbilitySlotWidget` | 스킬 한 칸(HUD에 네 개) |
 | `WBP_ValorWeaponSlot` | `UValorWeaponSlotWidget` | 무기 한 칸(HUD에 세 개) |
 | `WBP_ValorKillFeedRow` | `UValorKillFeedRowWidget` | 킬피드 한 줄(처치마다 만든다) |
+| `WBP_ValorShop` | `UValorShopWidget` | 상점 창(열마다 `WBP_ValorShopColumn`, 칸마다 `WBP_ValorShopItem`) |
+| `WBP_ValorScoreboard` | `UValorScoreboardWidget` | 점수판(줄 `WBP_ValorScoreboardRow`, 라운드 칸 `WBP_ValorRoundCell`) |
+| `WBP_ValorAgentSelect` | `UValorAgentSelectWidget` | 요원 선택(카드 `WBP_ValorAgentCard`, 팀 줄 `WBP_ValorAgentTeamRow`) |
+| `WBP_ValorSettings` | `UValorSettingsWidget` | 설정 창(열 `WBP_ValorSettingsColumn`, 항목 `WBP_ValorSettingsRow`, 플레이어 줄 `WBP_ValorSettingsPlayerRow`, 조준선 미리보기 `WBP_ValorCrosshairPreview`) |
+| `WBP_ValorMenuButton`, `WBP_ValorSwatchButton` | `UValorMenuButtonWidget` | 창들이 쓰는 버튼, 색 견본 |
 
-조준선·조준경·상점·점수판·요원 선택·설정·채팅·스파이크 안내는 아직 캔버스(`AValorHUD`)가 그린다.
+조준선·조준경·채팅·스파이크 안내·지도는 아직 캔버스(`AValorHUD`)가 그린다. 창 블루프린트가 없거나 `Valor.HUD.UMG 0`이면 창도 예전처럼 캔버스로 그린다.
+
+창 버튼은 클릭 이름(`Action`, 캔버스 클릭 영역과 같은 이름: `BuyWeapon_3`, `Set_Sens_Plus`, `SelectAgent_2`, `LockIn`…)을 갖고, 누르면 `AValorHUD::NotifyHitBoxClick`으로 같은 처리를 탄다. 창 버튼은 키보드 포커스를 가져가지 않는다(키 바꾸기·Esc는 그대로 컨트롤러가 받는다). 키 바꾸기 중 마우스 버튼·휠은 설정 위젯이 받아 `TryCaptureSettingsKey`로 넘긴다.
 
 ## 1. 에디터에서 고칠 때
 
@@ -69,12 +76,20 @@ UnrealEditor-Cmd.exe "<경로>/Valor.uproject" -run=ValorGenerateWidgets -overwr
 - 무기 칸: `KeyText` `NameText` `ActiveMark` `EquipBar`
 - 킬피드 줄: `RowBackground` `KillerText` `WeaponText` `VictimText`
 - 시작 화면: 2절의 버튼, `PlayerNameText` `StatusPanel` `StatusText` `StatusButtonText`
+- 버튼: `ActionButton` `LabelText` `SwatchImage`
+- 상점: `CreditsText` `TimerText` `HintText` `ColumnsBox` / 열: `TitleText` `ItemsBox` / 칸: `ItemButton` `NameText` `CostText` `OwnedMark`
+- 점수판: `RoundsGroup` `RoundText` `AllyScoreText` `EnemyScoreText` `HistoryBox` `ScoreLabelText` `AllyTitleText` `AllyRowsBox` `EnemySection` `EnemyTitleText` `EnemyRowsBox` / 줄: `RowBackground` `NameText` `AgentText` `TagText` `UltimateText` `CreditsText` `ScoreText` `KillsText` `DeathsText` `AssistsText` / 라운드 칸: `CellBackground` `ReasonText`
+- 요원 선택: `TimerText` `CardsBox` `LockInButton` `TeamBox` / 카드: `CardButton` `ColorBar` `PortraitImage` `NameText` `RoleText` `AbilitiesText` `StatusText` / 팀 줄: `NameText` `AgentText` `StatusText`
+- 설정: `TabsBox` `TopButtonsBox` `ColumnsBox` `CrosshairGroup` `DarkPreview` `LightPreview` `ProfilesBox` `CodeButtonsBox` `PlayersGroup` `PlayersBox` `NoPlayersText` `HintText` `FooterText` / 열: `RowsBox` / 항목: `HeaderGroup` `HeaderText` `ItemGroup` `LabelText` `FloatGroup` `FloatMinusButton` `ValueSlider` `FloatPlusButton` `FloatValueText` `ChoiceGroup` `ChoiceMinusButton` `ChoiceValueText` `ChoicePlusButton` `ButtonsBox` `ColorValueText` / 플레이어 줄: `NameText` `TeamText` `ChatButton` `PingButton`
 
 ## 4. 구조
 
 - `UI/ValorHUDView`: 게임 상태를 읽어 화면 값(`FValorHUDView`)을 만든다. 위젯 없이 단위 테스트한다. 캔버스와 위젯이 같은 글자 함수(`ValorHUDText`)를 쓴다.
 - `UI/ValorHUDWidget`, `UI/ValorMainMenuWidget`: 값을 받아 지난 값과 다른 것만 화면에 쓴다. 스스로 Tick하지 않는다.
 - `UI/ValorHUDWidgetHost.cpp`: `AValorHUD`가 위젯을 올리고 매 프레임 값을 넘긴다. 블루프린트가 없으면 캔버스로 그린다.
+- `UI/ValorMenuViews`(상점·점수판·요원 선택), `ValorSettingsMenu::BuildView`(설정): 창 값. `UI/ValorMenuWidgets`, `UI/ValorSettingsWidgets`: 창 위젯. 줄·칸은 개수만큼 만들어 다시 쓴다.
+- `UI/ValorCrosshairShapes`: 조준선 사각형 계산. 캔버스 조준선과 설정 창 미리보기가 같이 쓴다.
+- 테스트 도구는 `AValorHUD::FindClickableAction`으로 버튼 자리를 찾는다(위젯이면 버튼, 캔버스면 클릭 영역).
 - 위젯은 캔버스보다 위에 그려진다. 겹치는 창이 열리면 `ValorHUDViews::ApplyVisibility`가 숨긴다.
 
 | 상태 | 점수·시간 | 체력·탄약·스킬 | 킬피드 |
@@ -99,8 +114,10 @@ UnrealEditor-Cmd.exe "<경로>/Valor.uproject" -run=ValorGenerateWidgets -overwr
 | `Valor.Tools.HudWidget` | 실제 경기에서 위젯 글자 = 게임 상태, 창별 숨김, 킬피드(캡처 `Saved/HudWidget`) |
 | `Valor.Tools.PieStart` | 진짜 에디터 PIE(리슨 1인, 데디 2인, 끔): 시작 화면이 먼저 나오고 플레이로 경기 시작(캡처 `Saved/PieStart`) |
 | `Valor.Tools.MenuFlow` | 실제 마우스로 플레이·서버·설정, 잠긴 버튼(캡처 `Saved/MenuFlow`) |
+| `Valor.Tools.MatchFlow`, `AgentSelect` | 위젯 상점 칸·요원 카드·LOCK IN을 실제 클릭(Slate)으로 누름(캡처 `Saved/MatchFlow`, `Saved/AgentSelect`) |
+| `Valor.Tools.SettingsFlow` 외 설정 도구 | 위젯 설정 창에서 같은 클릭 이름으로 값 바꾸기(캡처 `Saved/SettingsFlow` 등) |
 
 ## 6. 나중에
 
-- 상점, 점수판, 라운드 결과, 요원 선택, 맵 로딩 화면(미니맵은 캔버스로 있다: Minimap.md)
+- 라운드 결과, 맵 로딩 화면, 채팅(미니맵은 캔버스로 있다: Minimap.md)
 - 전적·요원·무기고·상점 화면

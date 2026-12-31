@@ -145,6 +145,8 @@ public:
 	// 열려 있으면 커서가 보이고 시점·사격·스킬 입력이 멈춘다(이동은 된다). 언제든(요원 선택·관전 중에도) 열 수 있다.
 	void HandleMenuKey();
 	void SetSettingsOpen(bool bOpen);
+	// 설정 창 KEYS 탭에서 키를 기다리는 중이면 이 키를 묶고 true(Esc·F10은 취소). 위젯 설정 창이 마우스 버튼·휠을 여기로 넘긴다.
+	bool TryCaptureSettingsKey(const FKey& Key);
 	bool IsSettingsOpen() const { return bSettingsOpen; }
 
 	// 사격·조준·스킬·관전 클릭을 막는 메뉴(구매·설정)가 열려 있나. 요원 선택 창은 캐릭터 입력과 따로 막힌다.

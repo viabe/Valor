@@ -13,6 +13,15 @@
 #include "UI/ValorHUDView.h"
 #include "UI/ValorHUDWidget.h"
 #include "UI/ValorMainMenuWidget.h"
+#include "UI/ValorMenuViews.h"
+#include "UI/ValorMenuWidgets.h"
+#include "UI/ValorSettingsMenuView.h"
+#include "UI/ValorSettingsWidgets.h"
+#include "Blueprint/SlateBlueprintLibrary.h"
+#include "Components/Button.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/HUDHitBox.h"
 #include "ValorGameState.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogValorHUDWidget, Log, All);
@@ -26,8 +35,12 @@ namespace ValorHUDWidgetHost
 		ECVF_Default);
 
 	// 처음 한 번 불러와 화면에 올린다. 파일이 없으면 다시 찾지 않는다(매 프레임 디스크를 뒤지지 않게).
+	// 겹치는 순서: HUD·시작 화면(0) < 점수판·상점·요원 선택(10) < 설정 창(20).
+	constexpr int32 WindowZOrder = 10;
+	constexpr int32 SettingsZOrder = 20;
+
 	template <typename WidgetType>
-	WidgetType* Ensure(TObjectPtr<WidgetType>& Widget, bool& bTried, const TSoftClassPtr<WidgetType>& WidgetClass, APlayerController* Owner)
+	WidgetType* Ensure(TObjectPtr<WidgetType>& Widget, bool& bTried, const TSoftClassPtr<WidgetType>& WidgetClass, APlayerController* Owner, int32 ZOrder = 0)
 	{
 		if (!Widget && !bTried && Owner && Owner->IsLocalController())
 		{
@@ -37,7 +50,7 @@ namespace ValorHUDWidgetHost
 				Widget = CreateWidget<WidgetType>(Owner, Class);
 				if (Widget)
 				{
-					Widget->AddToPlayerScreen();
+					Widget->AddToPlayerScreen(ZOrder);
 				}
 			}
 			else
@@ -99,6 +112,156 @@ bool AValorHUD::UpdateStartScreen()
 	return !bServerPage;
 }
 
+bool AValorHUD::UpdateShopWidget(bool bAllowed)
+{
+	using namespace ValorHUDWidgetHost;
+	const AValorPlayerController* Controller = Cast<AValorPlayerController>(PlayerOwner);
+	FValorShopView View;
+	const bool bOpen = bAllowed && Controller && ValorMenuViews::BuildShop(*Controller, View);
+	if (!bOpen || CVarUseWidgets.GetValueOnGameThread() == 0 || !Ensure(ShopWidget, bShopWidgetTried, ShopWidgetClass, PlayerOwner, WindowZOrder))
+	{
+		SetShown(ShopWidget, ESlateVisibility::Collapsed);
+		return false;
+	}
+	// 바탕은 클릭을 받지 않고(빈 곳 클릭은 게임으로), 버튼만 받는다.
+	SetShown(ShopWidget, ESlateVisibility::SelfHitTestInvisible);
+	ShopWidget->Apply(View);
+	return true;
+}
+
+bool AValorHUD::UpdateScoreboardWidget(bool bShown)
+{
+	using namespace ValorHUDWidgetHost;
+	const AValorPlayerController* Controller = Cast<AValorPlayerController>(PlayerOwner);
+	FValorScoreboardView View;
+	const bool bOpen = bShown && Controller && ValorMenuViews::BuildScoreboard(*Controller, View);
+	if (!bOpen || CVarUseWidgets.GetValueOnGameThread() == 0 || !Ensure(ScoreboardWidget, bScoreboardWidgetTried, ScoreboardWidgetClass, PlayerOwner, WindowZOrder))
+	{
+		SetShown(ScoreboardWidget, ESlateVisibility::Collapsed);
+		return false;
+	}
+	SetShown(ScoreboardWidget, ESlateVisibility::HitTestInvisible);
+	ScoreboardWidget->Apply(View);
+	return true;
+}
+
+bool AValorHUD::UpdateAgentSelectWidget(bool bAllowed)
+{
+	using namespace ValorHUDWidgetHost;
+	const AValorPlayerController* Controller = Cast<AValorPlayerController>(PlayerOwner);
+	FValorAgentSelectView View;
+	const bool bOpen = bAllowed && Controller && ValorMenuViews::BuildAgentSelect(*Controller, View);
+	if (!bOpen || CVarUseWidgets.GetValueOnGameThread() == 0 || !Ensure(AgentSelectWidget, bAgentSelectWidgetTried, AgentSelectWidgetClass, PlayerOwner, WindowZOrder))
+	{
+		SetShown(AgentSelectWidget, ESlateVisibility::Collapsed);
+		return false;
+	}
+	SetShown(AgentSelectWidget, ESlateVisibility::SelfHitTestInvisible);
+	AgentSelectWidget->Apply(View);
+	return true;
+}
+
+bool AValorHUD::UpdateSettingsWidget()
+{
+	using namespace ValorHUDWidgetHost;
+	const AValorPlayerController* Controller = Cast<AValorPlayerController>(PlayerOwner);
+	if (!Controller || !Controller->IsSettingsOpen() || CVarUseWidgets.GetValueOnGameThread() == 0
+		|| !Ensure(SettingsWidget, bSettingsWidgetTried, SettingsWidgetClass, PlayerOwner, SettingsZOrder))
+	{
+		SetShown(SettingsWidget, ESlateVisibility::Collapsed);
+		return false;
+	}
+	SetShown(SettingsWidget, ESlateVisibility::SelfHitTestInvisible);
+	SettingsWidget->Apply(ValorSettingsMenu::BuildView(*Controller));
+	return true;
+}
+
+void AValorHUD::HideMenuWidgets()
+{
+	for (UUserWidget* Widget : {static_cast<UUserWidget*>(ShopWidget), static_cast<UUserWidget*>(ScoreboardWidget), static_cast<UUserWidget*>(AgentSelectWidget),
+			 static_cast<UUserWidget*>(SettingsWidget)})
+	{
+		ValorHUDWidgetHost::SetShown(Widget, ESlateVisibility::Collapsed);
+	}
+}
+
+bool AValorHUD::FindClickableAction(const FString& Action, FVector2D& OutViewportPixel, FVector2D* OutAbsolute) const
+{
+	// 위젯 창: 보이는 창에서 그 이름의 버튼(누를 수 있는 것만).
+	UButton* Button = nullptr;
+	if (SettingsWidget && SettingsWidget->IsVisible())
+	{
+		UValorMenuButtonWidget* Found = SettingsWidget->FindButton(Action);
+		Button = Found ? Found->GetButton() : nullptr;
+	}
+	else
+	{
+		if (!Button && ShopWidget && ShopWidget->IsVisible())
+		{
+			UValorShopItemWidget* Item = ShopWidget->FindItem(Action);
+			Button = Item ? Item->GetButton() : nullptr;
+		}
+		if (!Button && AgentSelectWidget && AgentSelectWidget->IsVisible())
+		{
+			if (UValorAgentCardWidget* Card = AgentSelectWidget->FindCard(Action))
+			{
+				Button = Card->GetButton();
+			}
+			else if (UValorMenuButtonWidget* LockIn = AgentSelectWidget->GetLockInButton(); LockIn && LockIn->GetAction() == Action)
+			{
+				Button = LockIn->GetButton();
+			}
+		}
+	}
+	if (Button)
+	{
+		if (!Button->GetIsEnabled() || !Button->IsVisible())
+		{
+			return false;
+		}
+		// 버튼 가운데(위젯 좌표) → 뷰포트 픽셀.
+		const FGeometry& Geometry = Button->GetCachedGeometry();
+		FVector2D PixelPosition;
+		FVector2D ViewportPosition;
+		USlateBlueprintLibrary::LocalToViewport(const_cast<AValorHUD*>(this), Geometry, Geometry.GetLocalSize() * 0.5, PixelPosition, ViewportPosition);
+		OutViewportPixel = PixelPosition;
+		if (OutAbsolute)
+		{
+			*OutAbsolute = FVector2D(Geometry.GetAbsolutePositionAtCoordinates(FVector2D(0.5, 0.5)));
+		}
+		return Geometry.GetLocalSize().X > 0.0;
+	}
+
+	// 캔버스 창: 클릭 영역 가운데(영역 좌표를 꺼낼 수 없어 화면을 훑는다).
+	const FHUDHitBox* Box = GetHitBoxWithName(FName(*Action));
+	const ULocalPlayer* LocalPlayer = PlayerOwner ? PlayerOwner->GetLocalPlayer() : nullptr;
+	if (!Box || !LocalPlayer || !LocalPlayer->ViewportClient)
+	{
+		return false;
+	}
+	FVector2D ViewportSize;
+	LocalPlayer->ViewportClient->GetViewportSize(ViewportSize);
+	FVector2D Sum = FVector2D::ZeroVector;
+	int32 Count = 0;
+	for (int32 Y = 0; Y < ViewportSize.Y; Y += 4)
+	{
+		for (int32 X = 0; X < ViewportSize.X; X += 4)
+		{
+			if (Box->Contains(FVector2D(X, Y)))
+			{
+				Sum += FVector2D(X, Y);
+				++Count;
+			}
+		}
+	}
+	if (Count == 0)
+	{
+		return false;
+	}
+	OutViewportPixel = Sum / Count;
+	return true;
+}
+
 void AValorHUD::ShowHUD()
 {
 	Super::ShowHUD();
@@ -107,12 +270,14 @@ void AValorHUD::ShowHUD()
 		// 숨긴 동안에는 DrawHUD가 불리지 않는다. 다시 켜면 다음 프레임에 갱신이 되돌린다.
 		ValorHUDWidgetHost::SetShown(HUDWidget, ESlateVisibility::Collapsed);
 		ValorHUDWidgetHost::SetShown(MainMenuWidget, ESlateVisibility::Collapsed);
+		HideMenuWidgets();
 	}
 }
 
 void AValorHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	for (UUserWidget* Widget : {static_cast<UUserWidget*>(HUDWidget), static_cast<UUserWidget*>(MainMenuWidget)})
+	for (UUserWidget* Widget : {static_cast<UUserWidget*>(HUDWidget), static_cast<UUserWidget*>(MainMenuWidget), static_cast<UUserWidget*>(ShopWidget),
+			 static_cast<UUserWidget*>(ScoreboardWidget), static_cast<UUserWidget*>(AgentSelectWidget), static_cast<UUserWidget*>(SettingsWidget)})
 	{
 		if (Widget)
 		{

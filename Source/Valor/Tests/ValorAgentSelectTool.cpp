@@ -14,6 +14,8 @@
 #include "Misc/Paths.h"
 #include "Player/ValorPlayerController.h"
 #include "Player/ValorPlayerState.h"
+#include "UI/ValorHUD.h"
+#include "Tests/ValorWidgetToolCommon.h"
 #include "UnrealClient.h"
 #include "ValorCharacter.h"
 #include "ValorGameState.h"
@@ -49,36 +51,24 @@ namespace ValorAgentSelectTool
 		return nullptr;
 	}
 
-	// HUD 클릭 영역 위로 마우스를 옮긴다(영역 가운데). 찾지 못하면 false.
-	bool MoveMouseToHitBox(APlayerController* Controller, const TCHAR* BoxName)
+	// 이 클릭 이름(카드·LOCK IN)을 누를 수 있는 자리 위로 마우스를 옮긴다. 위젯 창이면 그 버튼, 캔버스 창이면 클릭 영역. 찾지 못하면 false.
+	// 위젯 버튼이면 OutAbsolute에 Slate 좌표를 준다(그때는 Slate로 눌러야 한다. ClickAt 참고).
+	bool MoveMouseToHitBox(APlayerController* Controller, const TCHAR* BoxName, TOptional<FVector2D>& OutAbsolute)
 	{
-		const AHUD* HUD = Controller->GetHUD();
-		const FHUDHitBox* Box = HUD ? HUD->GetHitBoxWithName(BoxName) : nullptr;
+		OutAbsolute.Reset();
+		const AValorHUD* HUD = Cast<AValorHUD>(Controller->GetHUD());
 		FViewport* Viewport = Controller->GetLocalPlayer() && Controller->GetLocalPlayer()->ViewportClient ? Controller->GetLocalPlayer()->ViewportClient->Viewport : nullptr;
-		if (!Box || !Viewport)
+		FVector2D Pixel;
+		FVector2D Absolute(-1.0, -1.0);
+		if (!HUD || !Viewport || !HUD->FindClickableAction(BoxName, Pixel, &Absolute))
 		{
 			return false;
 		}
-
-		const FIntPoint Size = Viewport->GetSizeXY();
-		FVector2D Sum = FVector2D::ZeroVector;
-		int32 Count = 0;
-		for (int32 Y = 0; Y < Size.Y; Y += 6)
+		Viewport->SetMouse(FMath::RoundToInt(Pixel.X), FMath::RoundToInt(Pixel.Y));
+		if (Absolute.X >= 0.0)
 		{
-			for (int32 X = 0; X < Size.X; X += 6)
-			{
-				if (Box->Contains(FVector2D(X, Y)))
-				{
-					Sum += FVector2D(X, Y);
-					++Count;
-				}
-			}
+			OutAbsolute = Absolute;
 		}
-		if (Count == 0)
-		{
-			return false;
-		}
-		Viewport->SetMouse(FMath::RoundToInt(Sum.X / Count), FMath::RoundToInt(Sum.Y / Count));
 		return true;
 	}
 
@@ -201,17 +191,18 @@ namespace ValorAgentSelectTool
 				Capture(TEXT("AgentSelect"));
 				// 아군이 확정한 요원 카드는 클릭 영역이 없다(고를 수 없음).
 				const FString TakenBox = FString::Printf(TEXT("SelectAgent_%d"), TeammateAgentIndex);
-				Expect(TeammateAgentIndex != INDEX_NONE && !Controller->GetHUD()->GetHitBoxWithName(*TakenBox), TEXT("아군이 확정한 요원은 고를 수 없음"));
+				FVector2D UnusedPixel;
+				Expect(TeammateAgentIndex != INDEX_NONE && !Cast<AValorHUD>(Controller->GetHUD())->FindClickableAction(TakenBox, UnusedPixel), TEXT("아군이 확정한 요원은 고를 수 없음"));
 				const int32 PhoenixIndex = RosterIndexOf(*GameState, TEXT("Phoenix"));
 				const FString PhoenixBox = FString::Printf(TEXT("SelectAgent_%d"), PhoenixIndex);
-				Expect(MoveMouseToHitBox(Controller, *PhoenixBox), TEXT("Phoenix 카드 클릭 영역"));
+				Expect(MoveMouseToHitBox(Controller, *PhoenixBox, PendingClick), TEXT("Phoenix 카드 클릭 영역"));
 				Step = 3;
 				Wait(0.3);
 				return false;
 			}
 
 			case 3:
-				Tap(EKeys::LeftMouseButton);
+				ClickPending(Controller);
 				Step = 4;
 				Wait(0.4);
 				return false;
@@ -219,13 +210,13 @@ namespace ValorAgentSelectTool
 			case 4:
 				Test->AddInfo(FString::Printf(TEXT("SELECT picked: %s locked=%d"), PlayerState->GetAgent() ? *PlayerState->GetAgent()->DisplayName.ToString() : TEXT("none"), PlayerState->IsAgentLocked() ? 1 : 0));
 				Expect(PlayerState->GetAgent() && PlayerState->GetAgent()->DisplayName.ToString() == TEXT("Phoenix") && !PlayerState->IsAgentLocked(), TEXT("클릭으로 Phoenix 선택(아직 확정 전)"));
-				Expect(MoveMouseToHitBox(Controller, TEXT("LockIn")), TEXT("LOCK IN 버튼"));
+				Expect(MoveMouseToHitBox(Controller, TEXT("LockIn"), PendingClick), TEXT("LOCK IN 버튼"));
 				Step = 5;
 				Wait(0.3);
 				return false;
 
 			case 5:
-				Tap(EKeys::LeftMouseButton);
+				ClickPending(Controller);
 				Step = 6;
 				Wait(0.4);
 				return false;
@@ -235,7 +226,7 @@ namespace ValorAgentSelectTool
 				if (!PlayerState->IsAgentLocked() && LockAttempts < 3)
 				{
 					++LockAttempts;
-					MoveMouseToHitBox(Controller, TEXT("LockIn"));
+					MoveMouseToHitBox(Controller, TEXT("LockIn"), PendingClick);
 					Step = 5;
 					Wait(0.5);
 					return false;
@@ -305,6 +296,22 @@ namespace ValorAgentSelectTool
 		double WaitUntil = 0.0;
 		int32 TeammateAgentIndex = INDEX_NONE;
 		int32 LockAttempts = 0;
+		// 위젯 버튼 자리(Slate 좌표). 없으면 캔버스 창이라 마우스 키를 컨트롤러에 보낸다.
+		TOptional<FVector2D> PendingClick;
+
+		void ClickPending(APlayerController* Controller)
+		{
+			if (PendingClick.IsSet())
+			{
+				ValorWidgetTool::ClickAbsolute(PendingClick.GetValue());
+			}
+			else
+			{
+				// 캔버스 창: Tap과 같다(다음 Update가 뗀다).
+				Controller->InputKey(FInputKeyParams(EKeys::LeftMouseButton, IE_Pressed, 1.0, false));
+				PendingRelease = EKeys::LeftMouseButton;
+			}
+		}
 		FKey PendingRelease;
 	};
 }
