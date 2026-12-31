@@ -35,6 +35,8 @@ enum class EValorKeyAction : uint8
 	Scoreboard,
 	// 위치 핑(7-4). 화면 가운데가 닿은 곳을 팀에게 보여 준다.
 	Ping,
+	// 큰 지도. 누르고 있는 동안 화면 가운데에 맵 전체를 띄운다.
+	Map,
 	Count UMETA(Hidden)
 };
 

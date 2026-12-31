@@ -17,6 +17,7 @@
 | 핑 | 마름모 + 퍼지는 고리. 위치 핑은 노랑, 적 발견은 빨강, 위험은 주황. 음소거한 사람의 핑은 안 보인다 |
 | 글자 | 사이트 글자(`AValorSpikeSite` 이름), 구역 이름(콜아웃), 미니맵 바로 아래에 지금 있는 구역 이름 |
 | 숨김 | 요원 선택 창, 스킬 지도가 열려 있을 때. 맵 그림이 없는 레벨. 콘솔 `Valor.HUD.Minimap 0` |
+| 큰 지도 | 지도 키(기본 Caps Lock, KEYS 탭 `MAP`)를 누르고 있는 동안 작은 미니맵 대신 화면 가운데에 맵 전체(화면 짧은 변의 0.76, 뒤 화면 어둡게, 글자 1.3배). 확대·ROTATE와 상관없이 고정: BASED ON SIDE면 우리 스폰이 아래, 아니면 그림 그대로. 아이콘·원뿔·적·스파이크·연막·핑은 작은 미니맵과 같다. 지금 있는 구역 이름은 숨긴다. 채팅·상점·설정 창·요원 선택 중에는 열리지 않는다 |
 
 - 죽어서 관전 중이면 보고 있는 사람을 가운데에 둔다.
 - 사격장 기록·항복 투표 패널은 미니맵 아래에 놓인다(`GetMinimapBottom`).
@@ -55,8 +56,8 @@
 
 | 이름 | 내용 |
 |---|---|
-| `Valor.HUD.Minimap` | 헤이븐 좌표(스폰·지점이 그림 위 맞는 칸에), ROTATE(나는 가운데, 보는 방향 위), FIXED(공격 90도·수비 270도, 우리 스폰 아래), 가운데 고정, 자르기, 구역 이름, 설정 범위 |
-| `Valor.Tools.MinimapFlow` | 헤이븐에서 봇 둘과: ROTATE → FIXED → 가운데 고정 → 크기·확대 최대 → 적이 시야에서 사라짐 → 2초 뒤 지워짐 → 설정 창. 캡처 `Saved/MinimapFlow` |
+| `Valor.HUD.Minimap` | 헤이븐 좌표(스폰·지점이 그림 위 맞는 칸에), ROTATE(나는 가운데, 보는 방향 위), FIXED(공격 90도·수비 270도, 우리 스폰 아래), 가운데 고정, 큰 지도(맵 전체, 확대 무시, 우리 스폰 아래), 자르기, 구역 이름, 설정 범위 |
+| `Valor.Tools.MinimapFlow` | 헤이븐에서 봇 둘과: ROTATE → FIXED → 가운데 고정 → 크기·확대 최대 → 적이 시야에서 사라짐 → 2초 뒤 지워짐 → 지도 키를 누르면 큰 지도, 떼면 작은 미니맵 → 설정 창. 캡처 `Saved/MinimapFlow` |
 
 ```
 UnrealEditor.exe Valor.uproject "/Game/ValorantContent/Maps/AuxiliaryZones/Haven_Map?game=Match?SelectTime=1?BuyTime=90"
@@ -66,5 +67,5 @@ UnrealEditor.exe Valor.uproject "/Game/ValorantContent/Maps/AuxiliaryZones/Haven
 ## 5. 나중에
 
 - 요원 얼굴 아이콘 그림(`UValorAgentDefinition::MinimapIcon`에 넣으면 바로 보인다).
-- 큰 지도(키를 누르면 화면 가운데에 맵 전체).
+- 큰 지도를 누를 때마다 켜고 끄는 방식(지금은 누르고 있는 동안만).
 - 아군 시야로 본 적을 서버가 정해 보내기(지금은 각 클라 계산).

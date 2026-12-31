@@ -63,7 +63,7 @@
 |---|---|
 | MOVEMENT | 앞 W, 뒤 S, 왼쪽 A, 오른쪽 D, 걷기 Left Shift, 앉기 Left Ctrl, 점프 Space |
 | COMBAT | 사격 LMB, 조준 RMB, 재장전 R, 줍기·사용 F, 주무기 1, 보조무기 2, 칼 3, 스파이크 4, 버리기 G, 다음 무기 휠 아래, 이전 무기 휠 위 |
-| ABILITIES / INTERFACE | 스킬 C · Q · E(고유) · X(궁극기), 상점 B, 점수판 Tab, 핑 Z(7-4, Chat.md) |
+| ABILITIES / INTERFACE | 스킬 C · Q · E(고유) · X(궁극기), 상점 B, 점수판 Tab, 핑 Z(7-4, Chat.md), 큰 지도 Caps Lock(누르고 있는 동안, Minimap.md) |
 
 - 칸을 누르면 `PRESS A KEY`가 되고, 다음에 누른 키(키보드, 마우스 버튼, 휠 위·아래)가 묶인다. `Esc`는 취소다(창은 닫히지 않는다).
 - 다른 동작이 쓰고 있는 키를 고르면 두 동작의 키가 서로 바뀐다(창 아래에 `JUMP = C   (ABILITY 1 MOVED TO SPACE)`). 키가 빠지는 동작이 없다.

@@ -1,5 +1,6 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerInput.h"
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
@@ -18,7 +19,7 @@
 // =====================================================================================================
 // 개발 도구: 미니맵 확인(헤이븐, 혼자 + 봇 둘). 공격 스폰 방에 나·아군·적을 세우고 설정마다 화면을 찍는다.
 //  1) ROTATE(기본): 나는 가운데, 보는 방향이 위, 앞에 선 적이 보임. 2) FIXED·BASED ON SIDE. 3) FIXED + 가운데. 4) 크기·확대 최대, 원뿔·구역 이름 끔.
-//  5) 적이 시야에서 사라지면 2초 뒤 미니맵에서 지워짐. 6) 설정 창 MINIMAP 열. 설정은 바꾸기 전 값으로 되돌린다(저장하지 않는다).
+//  5) 적이 시야에서 사라지면 2초 뒤 미니맵에서 지워짐. 6) 지도 키를 누르면 큰 지도, 떼면 작은 미니맵. 7) 설정 창 MINIMAP 열. 설정은 바꾸기 전 값으로 되돌린다(저장하지 않는다).
 // 저장 위치: Saved/MinimapFlow. 로그는 MMAP으로 시작한다.
 // 실행:
 //   UnrealEditor.exe Valor.uproject "/Game/ValorantContent/Maps/AuxiliaryZones/Haven_Map?game=Match?SelectTime=1?BuyTime=90"
@@ -192,15 +193,39 @@ namespace ValorMinimapTool
 			case 7:
 				Expect(!HUD->IsEnemyOnMinimap(Enemy.Get()), TEXT("2초 뒤 지워짐"));
 				Shot(TEXT("6_Gone"));
+				// 큰 지도: 지도 키(기본 Caps Lock)를 누르고 있는 동안.
+				Controller->InputKey(FInputKeyParams(UValorUserSettings::Get().GetKey(EValorKeyAction::Map), IE_Pressed, 1.0, false));
+				Wait(0.4);
+				return false;
+
+			case 8:
+			{
+				const FValorMinimapView* View = HUD->GetMinimapView();
+				Expect(HUD->IsBigMapOpen() && View, TEXT("지도 키를 누르면 큰 지도"));
+				if (View)
+				{
+					Test->AddInfo(FString::Printf(TEXT("MMAP big: rect=(%.0f,%.0f) size %.0f rot %.1f span %.3f"), View->ScreenMin.X, View->ScreenMin.Y, View->ScreenSize,
+						View->RotationDegrees, View->MapSpan));
+					Expect(View->ScreenSize > 500.0 && FMath::IsNearlyEqual(View->GetScreenCenter().X, 640.0, 1.0), TEXT("큰 지도는 화면 가운데에 크게"));
+					Expect(View->CenterMap.Equals(FVector2D(0.5, 0.5)) && FMath::IsNearlyEqual(View->MapSpan, ValorMinimap::FullMapSpan), TEXT("큰 지도는 맵 전체"));
+				}
+				Shot(TEXT("7_BigMap"));
+				Controller->InputKey(FInputKeyParams(UValorUserSettings::Get().GetKey(EValorKeyAction::Map), IE_Released, 0.0, false));
+				Wait(0.3);
+				return false;
+			}
+
+			case 9:
+				Expect(!HUD->IsBigMapOpen() && HUD->GetMinimapView() && HUD->GetMinimapView()->ScreenSize < 400.0, TEXT("키를 떼면 작은 미니맵으로"));
 				// 설정 창 CONTROLS 탭의 MINIMAP 열.
 				Controller->SettingsTab = 0;
 				Controller->SetSettingsOpen(true);
 				Wait(0.4);
 				return false;
 
-			case 8:
+			case 10:
 				Expect(Controller->IsSettingsOpen() && HUD->GetMinimapView() != nullptr, TEXT("설정 창을 열어도 미니맵이 보여 바꾼 값이 바로 보임"));
-				Shot(TEXT("7_Settings"));
+				Shot(TEXT("8_Settings"));
 				Controller->SetSettingsOpen(false);
 				return true;
 

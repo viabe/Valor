@@ -98,6 +98,10 @@ namespace ValorMinimap
 	VALOR_API FValorMinimapView MakeView(const FValorMinimapSettings& Settings, const FValorMinimapMapInfo& Info, const FVector2D& ViewerWorld, double ViewerYawDegrees,
 		bool bAttackerSide, const FVector2D& ScreenMin, double ScreenSize);
 
+	// 큰 지도: 맵 전체, 확대 없음, 내 방향과 상관없이 고정(BASED ON SIDE면 우리 스폰이 아래, 아니면 그림 그대로).
+	VALOR_API FValorMinimapView MakeBigMapView(const FValorMinimapSettings& Settings, const FValorMinimapMapInfo& Info, bool bAttackerSide, const FVector2D& ScreenMin,
+		double ScreenSize);
+
 	// 그릴 다각형의 꼭짓점(화면 위치, 그림 UV, 색).
 	struct FVertex
 	{

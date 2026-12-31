@@ -195,6 +195,18 @@ namespace ValorMinimap
 		return View;
 	}
 
+	FValorMinimapView MakeBigMapView(const FValorMinimapSettings& Settings, const FValorMinimapMapInfo& Info, bool bAttackerSide, const FVector2D& ScreenMin,
+		double ScreenSize)
+	{
+		FValorMinimapView View;
+		View.ScreenMin = ScreenMin;
+		View.ScreenSize = ScreenSize;
+		View.RotationDegrees = Settings.bFixedBasedOnSide ? GetSideRotationDegrees(Info, bAttackerSide) : 0.0;
+		View.CenterMap = FVector2D(0.5, 0.5);
+		View.MapSpan = FullMapSpan;
+		return View;
+	}
+
 	void ClipToRect(TArray<FVertex>& Polygon, const FVector2D& Min, const FVector2D& Max)
 	{
 		// 서덜랜드-호지먼: 네 변마다 안쪽만 남긴다.

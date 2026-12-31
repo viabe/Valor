@@ -278,6 +278,7 @@ namespace ValorSettingsMenu
 				MakeKey(EValorKeyAction::BuyMenu),
 				MakeKey(EValorKeyAction::Scoreboard),
 				MakeKey(EValorKeyAction::Ping),
+				MakeKey(EValorKeyAction::Map),
 			}};
 
 		// 4: 화면. 바꾸면 바로 적용하고 저장한다(UValorUserSettings::Save → ValorGraphicsRules::Apply).

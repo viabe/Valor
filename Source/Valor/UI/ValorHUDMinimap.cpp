@@ -56,6 +56,11 @@ namespace ValorMinimapDraw
 	constexpr double LastKnownSeconds = 2.0;
 	// 아군 시야로 적을 보는 각도(앞 ± 도).
 	constexpr double TeamVisionHalfAngle = 60.0;
+
+	// 큰 지도: 화면 짧은 변에서 차지하는 비율(위 점수·아래 스킬 칸과 겹치지 않게), 뒤 화면 어둡게, 글자 배율(추정).
+	constexpr double BigMapScreenFraction = 0.76;
+	constexpr float BigMapDimOpacity = 0.45f;
+	constexpr float BigMapLabelScale = 1.3f;
 }
 
 void AValorHUD::DrawMinimapPolygon(TArray<ValorMinimap::FVertex> Polygon, UTexture* Texture, bool bClip)
@@ -259,6 +264,7 @@ void AValorHUD::DrawMinimap(float UIScale)
 	using namespace ValorMinimapDraw;
 
 	bMinimapVisible = false;
+	bBigMapOpen = false;
 	MinimapBottom = 0.0f;
 	UWorld* World = GetWorld();
 	const AValorPlayerController* ValorController = Cast<AValorPlayerController>(PlayerOwner);
@@ -292,17 +298,28 @@ void AValorHUD::DrawMinimap(float UIScale)
 	const FVector2D ViewerWorld = ViewTarget ? FVector2D(ViewTarget->GetActorLocation()) : FVector2D(CameraLocation);
 
 	const double S = UIScale;
-	const double Size = BaseScreenSize * Settings.Size * S;
-	const FVector2D ScreenMin(ScreenMargin * S, ScreenMargin * S);
+	double Size = BaseScreenSize * Settings.Size * S;
+	FVector2D ScreenMin(ScreenMargin * S, ScreenMargin * S);
 	MinimapView = MakeView(Settings, Info, ViewerWorld, CameraYaw, bLocalAttacker, ScreenMin, Size);
 	bMinimapVisible = true;
+	// 왼쪽 패널 자리는 큰 지도를 열어도 작은 미니맵 기준으로 둔다(키를 누를 때마다 패널이 움직이지 않게).
 	MinimapBottom = static_cast<float>(ScreenMin.Y + Size);
+
+	// 큰 지도: 지도 키를 누르고 있는 동안 화면 가운데에 맵 전체(작은 미니맵 대신). 방향은 고정(BASED ON SIDE면 우리 스폰이 아래).
+	bBigMapOpen = ShouldShowBigMap();
+	if (bBigMapOpen)
+	{
+		Size = FMath::Min(Canvas->ClipX, Canvas->ClipY) * BigMapScreenFraction;
+		ScreenMin = FVector2D((Canvas->ClipX - Size) * 0.5, (Canvas->ClipY - Size) * 0.5);
+		MinimapView = MakeBigMapView(Settings, Info, bLocalAttacker, ScreenMin, Size);
+		DrawRect2D(FLinearColor::Black, 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY, BigMapDimOpacity);
+	}
 
 	// 뒤판과 지도 그림.
 	DrawRect2D(FLinearColor::Black, ScreenMin.X, ScreenMin.Y, Size, Size, BackgroundOpacity);
 	DrawMinimapPolygon(MakeMapQuad(MinimapView, FLinearColor(1.0f, 1.0f, 1.0f, MapOpacity)), MinimapTexture, true);
 
-	const float LabelScale = static_cast<float>(FMath::Max(S, 0.75)) * 0.85f;
+	const float LabelScale = static_cast<float>(FMath::Max(S, 0.75)) * 0.85f * (bBigMapOpen ? BigMapLabelScale : 1.0f);
 
 	// 구역 이름(사이트는 아래 글자로).
 	if (Settings.bShowRegionNames)
@@ -473,8 +490,9 @@ void AValorHUD::DrawMinimap(float UIScale)
 		DrawMinimapPolygon(MakeCircle(Center, 7.0 * S, Color, 4), nullptr, true);
 	}
 
-	// 지금 있는 구역 이름(미니맵 바로 아래, 왼쪽 정렬). 왼쪽 패널은 그 아래부터 놓인다.
-	if (const FValorMinimapCallout* Region = FindRegion(Info, ViewerWorld))
+	// 지금 있는 구역 이름(미니맵 바로 아래, 왼쪽 정렬). 왼쪽 패널은 그 아래부터 놓인다. 큰 지도에서는 아래 스킬 칸과 겹쳐 그리지 않는다.
+	const FValorMinimapCallout* Region = bBigMapOpen ? nullptr : FindRegion(Info, ViewerWorld);
+	if (Region)
 	{
 		const FString Label = Region->GetLabel();
 		float Width = 0.0f;
@@ -485,4 +503,24 @@ void AValorHUD::DrawMinimap(float UIScale)
 			RegionScale, false);
 		MinimapBottom += static_cast<float>(4.0 * S + Height * RegionScale);
 	}
+}
+
+bool AValorHUD::ShouldShowBigMap() const
+{
+	const AValorPlayerController* ValorController = Cast<AValorPlayerController>(PlayerOwner);
+	if (!ValorController || ValorController->IsInMainMenu() || ValorController->IsGameplayMenuOpen() || ValorController->IsAgentSelectOpen() || ValorController->IsChatOpen())
+	{
+		return false;
+	}
+	// 누르고 있는 동안만 보이는 표시라 입력 매핑 없이 키 상태로 본다(점수판과 같다).
+	const UValorUserSettings& Settings = UValorUserSettings::Get();
+	for (int32 Slot = 0; Slot < ValorKeyBindingRules::NumSlots; ++Slot)
+	{
+		const FKey Key = Settings.GetKey(EValorKeyAction::Map, Slot);
+		if (Key.IsValid() && ValorController->IsInputKeyDown(Key))
+		{
+			return true;
+		}
+	}
+	return false;
 }

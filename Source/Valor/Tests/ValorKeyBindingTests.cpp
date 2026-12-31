@@ -19,6 +19,7 @@ bool FValorKeyBindingRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("기본 궁극기 = X"), KeyOf(Defaults, EValorKeyAction::Ultimate), EKeys::X);
 	TestEqual(TEXT("기본 점수판 = Tab"), KeyOf(Defaults, EValorKeyAction::Scoreboard), EKeys::Tab);
 	TestEqual(TEXT("기본 핑 = Z"), KeyOf(Defaults, EValorKeyAction::Ping), EKeys::Z);
+	TestEqual(TEXT("기본 지도 = Caps Lock"), KeyOf(Defaults, EValorKeyAction::Map), EKeys::CapsLock);
 	TSet<FKey> Unique;
 	for (int32 Index = 0; Index < NumActions; ++Index)
 	{

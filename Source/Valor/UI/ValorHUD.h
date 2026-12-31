@@ -55,6 +55,8 @@ public:
 	float GetMinimapBottom() const { return MinimapBottom; }
 	// 이 적이 지금 미니맵에 보이나(시야에 있거나 잠깐 남은 마지막 자리).
 	bool IsEnemyOnMinimap(const AActor* Enemy) const { return MinimapEnemyMarks.Contains(Enemy); }
+	// 이번 프레임에 큰 지도(지도 키를 누르고 있는 동안 화면 가운데에 맵 전체)를 그렸나. 그때 GetMinimapView는 큰 지도다.
+	bool IsBigMapOpen() const { return bBigMapOpen; }
 
 	// 화면에 올린 위젯(없으면 nullptr). 도구·테스트 확인용.
 	UValorHUDWidget* GetHUDWidget() const { return HUDWidget; }
@@ -246,6 +248,8 @@ private:
 	void DrawMinimapText(const FString& Text, const FVector2D& Center, const FLinearColor& Color, float Scale, bool bClipToMap);
 	// 나와 아군 시야에 있는 적을 0.1초마다 다시 본다.
 	void UpdateMinimapVision(const UWorld& World, EValorTeam LocalTeam, const AValorCharacter* LocalCharacter);
+	// 지도 키(기본 Caps Lock)를 누르고 있나. 채팅·메뉴·요원 선택 중에는 열지 않는다.
+	bool ShouldShowBigMap() const;
 
 	struct FMinimapEnemyMark
 	{
@@ -265,6 +269,7 @@ private:
 	FString MinimapLevelName;
 	FValorMinimapView MinimapView;
 	bool bMinimapVisible = false;
+	bool bBigMapOpen = false;
 	float MinimapBottom = 0.0f;
 	// 키는 적 캐릭터(헤더에서는 AValorCharacter가 앞선언뿐이라 AActor로 둔다).
 	TMap<TWeakObjectPtr<const AActor>, FMinimapEnemyMark> MinimapEnemyMarks;

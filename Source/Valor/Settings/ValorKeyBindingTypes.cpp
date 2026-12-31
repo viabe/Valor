@@ -40,6 +40,7 @@ namespace ValorKeyBindingRules
 				{TEXT("BuyMenu"), TEXT("BUY MENU"), EKeys::B},
 				{TEXT("Scoreboard"), TEXT("SCOREBOARD"), EKeys::Tab},
 				{TEXT("Ping"), TEXT("PING"), EKeys::Z},
+				{TEXT("Map"), TEXT("MAP"), EKeys::CapsLock},
 			};
 			check(Table.Num() == NumActions);
 			return Table;

@@ -103,6 +103,25 @@ bool FValorMinimapTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("모서리에 걸친 원은 사분원만"), bEdgeInside);
 	}
 
+	// 큰 지도: 설정과 상관없이 맵 전체·고정. BASED ON SIDE면 우리 스폰이 아래, 아니면 그림 그대로.
+	{
+		const FVector2D BigMin(100.0, 50.0);
+		const double BigSize = 600.0;
+		FValorMinimapSettings BigSettings;
+		BigSettings.Zoom = ValorMinimapRules::MaxZoom;
+		for (const bool bAttacker : {true, false})
+		{
+			const FValorMinimapView Big = MakeBigMapView(BigSettings, *Haven, bAttacker, BigMin, BigSize);
+			TestTrue(TEXT("큰 지도: 그림 가운데가 화면 가운데"), Big.MapToScreen(FVector2D(0.5, 0.5)).Equals(BigMin + FVector2D(BigSize * 0.5), 0.01));
+			TestTrue(TEXT("큰 지도: 확대 무시, 맵 전체"), FMath::IsNearlyEqual(Big.MapSpan, FullMapSpan));
+			const FVector2D Own = Big.WorldToScreen(*Haven, bAttacker ? Haven->AttackerSpawn : Haven->DefenderSpawn);
+			const FVector2D Enemy = Big.WorldToScreen(*Haven, bAttacker ? Haven->DefenderSpawn : Haven->AttackerSpawn);
+			TestTrue(TEXT("큰 지도: 우리 스폰이 아래"), Own.Y > Enemy.Y && Big.Contains(Own) && Big.Contains(Enemy));
+		}
+		BigSettings.bFixedBasedOnSide = false;
+		TestEqual(TEXT("큰 지도: 고정 방향 끄면 그림 그대로"), MakeBigMapView(BigSettings, *Haven, true, BigMin, BigSize).RotationDegrees, 0.0);
+	}
+
 	// 구역 이름.
 	const FValorMinimapCallout* Region = FindRegion(*Haven, FVector2D(6400.0, -9300.0));
 	TestTrue(TEXT("A 지점 근처 = A SITE"), Region && Region->GetLabel() == TEXT("A SITE"));
